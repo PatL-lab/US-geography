@@ -1,0 +1,2308 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>United States Geography Explorer</title>
+  <meta name="description" content="Interactive map of the United States with zoom, 2-letter state abbreviations, and detailed cards covering capitals, populations, largest cities, and top economic activities for all 50 states." />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    
+    :root {
+      --background: #f8fafc;
+      --content: #f1f5f9;
+      --card: #ffffff;
+      --card-border: #e2e8f0;
+      --border: #cbd5e1;
+      --foreground: #0f172a;
+      --muted-foreground: #475569;
+      --primary: #2563eb;
+      --primary-foreground: #ffffff;
+      --secondary: #e2e8f0;
+      --secondary-foreground: #1e293b;
+      --success: #16a34a;
+      --error: #dc2626;
+      --chart-1: #0ea5e9;
+      --chart-2: #10b981;
+      --chart-3: #f59e0b;
+      --chart-4: #6366f1;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --background: #0b1120;
+        --content: #0f172a;
+        --card: #111827;
+        --card-border: #1f2937;
+        --border: #334155;
+        --foreground: #f1f5f9;
+        --muted-foreground: #94a3b8;
+        --primary: #3b82f6;
+        --primary-foreground: #ffffff;
+        --secondary: #1e293b;
+        --secondary-foreground: #e2e8f0;
+        --success: #22c55e;
+        --error: #ef4444;
+        --chart-1: #38bdf8;
+        --chart-2: #34d399;
+        --chart-3: #fbbf24;
+        --chart-4: #818cf8;
+      }
+    }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    }
+
+    * { box-sizing: border-box; }
+    html, body { margin: 0; padding: 0; }
+
+    .map-viewport {
+      touch-action: none;
+      user-select: none;
+      -webkit-user-select: none;
+      cursor: grab;
+    }
+    .map-viewport.is-dragging {
+      cursor: grabbing;
+    }
+
+    .state-shape {
+      stroke: var(--background);
+      stroke-width: 1.15;
+      stroke-linejoin: round;
+      stroke-linecap: round;
+      vector-effect: non-scaling-stroke;
+      transition: fill 140ms ease, opacity 160ms ease, filter 140ms ease;
+      cursor: pointer;
+      outline: none;
+    }
+
+    /* Subtle regional fills derived purely from host semantic tokens */
+    .state-shape[data-region="West"]      { fill: color-mix(in srgb, var(--chart-1) 24%, var(--card)); }
+    .state-shape[data-region="Midwest"]   { fill: color-mix(in srgb, var(--chart-2) 24%, var(--card)); }
+    .state-shape[data-region="South"]     { fill: color-mix(in srgb, var(--chart-3) 24%, var(--card)); }
+    .state-shape[data-region="Northeast"] { fill: color-mix(in srgb, var(--chart-4) 24%, var(--card)); }
+
+    .state-shape.is-explored[data-region="West"]      { fill: color-mix(in srgb, var(--chart-1) 40%, var(--card)); }
+    .state-shape.is-explored[data-region="Midwest"]   { fill: color-mix(in srgb, var(--chart-2) 40%, var(--card)); }
+    .state-shape.is-explored[data-region="South"]     { fill: color-mix(in srgb, var(--chart-3) 40%, var(--card)); }
+    .state-shape.is-explored[data-region="Northeast"] { fill: color-mix(in srgb, var(--chart-4) 40%, var(--card)); }
+
+    .state-shape.is-dimmed {
+      opacity: 0.28;
+    }
+
+    .state-shape:hover,
+    .state-shape.is-hovered {
+      fill: color-mix(in srgb, var(--primary) 55%, var(--card));
+    }
+
+    .state-shape.is-selected {
+      fill: var(--primary) !important;
+      stroke: var(--background);
+      stroke-width: 1.8;
+    }
+
+    .state-shape.is-quiz-correct {
+      fill: var(--success) !important;
+    }
+
+    .state-shape.is-quiz-wrong {
+      fill: var(--error) !important;
+    }
+
+    .state-label {
+      font-weight: 700;
+      letter-spacing: 0.03em;
+      fill: var(--foreground);
+      pointer-events: none;
+      text-anchor: middle;
+      dominant-baseline: central;
+      transition: fill 140ms ease, opacity 160ms ease;
+    }
+
+    .state-label.is-selected,
+    .state-label.is-quiz-correct,
+    .state-label.is-quiz-wrong {
+      fill: var(--primary-foreground);
+    }
+
+    .state-label.is-dimmed {
+      opacity: 0.3;
+    }
+
+    .callout-group {
+      cursor: pointer;
+      outline: none;
+    }
+
+    .callout-line {
+      stroke: var(--muted-foreground);
+      stroke-width: 1;
+      vector-effect: non-scaling-stroke;
+      opacity: 0.65;
+      pointer-events: none;
+      transition: stroke 140ms ease, opacity 140ms ease;
+    }
+
+    .callout-pill {
+      fill: var(--card);
+      stroke: var(--border);
+      stroke-width: 1.1;
+      vector-effect: non-scaling-stroke;
+      transition: fill 140ms ease, stroke 140ms ease, opacity 160ms ease;
+    }
+
+    .callout-group[data-region="Northeast"] .callout-pill {
+      fill: color-mix(in srgb, var(--chart-4) 22%, var(--card));
+    }
+    .callout-group[data-region="South"] .callout-pill {
+      fill: color-mix(in srgb, var(--chart-3) 22%, var(--card));
+    }
+    .callout-group[data-region="West"] .callout-pill {
+      fill: color-mix(in srgb, var(--chart-1) 22%, var(--card));
+    }
+
+    .callout-group.is-explored .callout-pill {
+      stroke: var(--primary);
+    }
+
+    .callout-group:hover .callout-pill,
+    .callout-group.is-hovered .callout-pill {
+      fill: color-mix(in srgb, var(--primary) 55%, var(--card));
+      stroke: var(--primary);
+    }
+
+    .callout-group:hover .callout-line,
+    .callout-group.is-hovered .callout-line,
+    .callout-group.is-selected .callout-line {
+      stroke: var(--primary);
+      opacity: 1;
+    }
+
+    .callout-group.is-selected .callout-pill {
+      fill: var(--primary);
+      stroke: var(--primary);
+    }
+
+    .callout-group.is-quiz-correct .callout-pill {
+      fill: var(--success);
+      stroke: var(--success);
+    }
+
+    .callout-group.is-quiz-wrong .callout-pill {
+      fill: var(--error);
+      stroke: var(--error);
+    }
+
+    .callout-group.is-dimmed {
+      opacity: 0.3;
+    }
+
+    .callout-text {
+      font-weight: 700;
+      letter-spacing: 0.03em;
+      fill: var(--foreground);
+      text-anchor: middle;
+      dominant-baseline: central;
+      pointer-events: none;
+    }
+
+    .callout-group.is-selected .callout-text,
+    .callout-group.is-quiz-correct .callout-text,
+    .callout-group.is-quiz-wrong .callout-text {
+      fill: var(--primary-foreground);
+    }
+
+    .region-dot-west      { background-color: var(--chart-1); }
+    .region-dot-midwest   { background-color: var(--chart-2); }
+    .region-dot-south     { background-color: var(--chart-3); }
+    .region-dot-northeast { background-color: var(--chart-4); }
+
+    .city-bar-fill {
+      background-color: var(--primary);
+      transition: width 320ms cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    .card-enter {
+      animation: cardFadeIn 180ms ease-out;
+    }
+    @keyframes cardFadeIn {
+      from { opacity: 0; transform: translateY(4px); }
+      to   { opacity: 1; transform: translateY(0); }
+    }
+  </style>
+</head>
+<body class="bg-[var(--background)] text-[var(--foreground)] antialiased min-h-screen">
+  <div class="max-w-5xl mx-auto px-3 py-4 sm:px-6 sm:py-5 space-y-4">
+
+    <!-- Top Header -->
+    <header class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+      <div class="min-w-0">
+        <div class="flex items-center gap-2.5 flex-wrap">
+          <h1 class="text-lg sm:text-xl font-semibold tracking-tight text-[var(--foreground)]">
+            United States Geography
+          </h1>
+          <span id="explored-badge" class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-[var(--secondary)] text-[var(--secondary-foreground)] tabular-nums">
+            0 / 50 explored
+          </span>
+        </div>
+        <p class="text-xs text-[var(--muted-foreground)] mt-0.5">
+          Click any state to view its capital, population, largest cities, and top economic activities.
+        </p>
+      </div>
+
+      <div class="flex items-center gap-2 flex-wrap">
+        <!-- Search / Jump -->
+        <div class="relative flex-1 sm:flex-initial sm:w-52 min-w-[160px]">
+          <input
+            id="state-search"
+            type="text"
+            autocomplete="off"
+            placeholder="Search state or capital..."
+            aria-label="Search state or capital"
+            class="w-full h-8 pl-8 pr-3 rounded-lg text-xs bg-[var(--card)] border border-[var(--border)] text-[var(--foreground)] placeholder:text-[var(--muted-foreground)] focus:outline-none focus:border-[var(--primary)]"
+          />
+          <svg class="w-3.5 h-3.5 text-[var(--muted-foreground)] absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="11" cy="11" r="8"></circle>
+            <path d="m21 21-4.3-4.3"></path>
+          </svg>
+          <div id="search-results" class="hidden absolute left-0 right-0 top-full mt-1 z-30 rounded-lg bg-[var(--card)] border border-[var(--border)] shadow-lg overflow-hidden max-h-60 overflow-y-auto"></div>
+        </div>
+
+        <!-- Mode Toggle -->
+        <div class="inline-flex rounded-lg p-0.5 bg-[var(--secondary)] border border-[var(--border)] shrink-0" role="tablist" aria-label="Learning mode">
+          <button id="mode-explore" type="button" role="tab" aria-selected="true" class="px-2.5 py-1 rounded-md text-xs font-medium transition-colors bg-[var(--card)] text-[var(--foreground)] shadow-sm">
+            Explore
+          </button>
+          <button id="mode-quiz" type="button" role="tab" aria-selected="false" class="px-2.5 py-1 rounded-md text-xs font-medium transition-colors text-[var(--muted-foreground)] hover:text-[var(--foreground)]">
+            Quiz
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <!-- Quiz Banner (only shown in Quiz Mode) -->
+    <section id="quiz-banner" class="hidden rounded-xl bg-[var(--card)] border border-[var(--border)] px-4 py-3 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+      <div class="min-w-0">
+        <div class="flex items-center gap-2 flex-wrap">
+          <span class="text-xs font-semibold uppercase tracking-wider text-[var(--primary)]">Geography Quiz</span>
+          <span id="quiz-stats" class="text-xs text-[var(--muted-foreground)] tabular-nums">Score: 0 / 0 · Streak: 0</span>
+        </div>
+        <p id="quiz-prompt" class="text-sm font-medium text-[var(--foreground)] mt-0.5">
+          Click on the state...
+        </p>
+      </div>
+      <div class="flex items-center gap-2 shrink-0">
+        <span id="quiz-feedback" class="text-xs font-medium"></span>
+        <button id="quiz-toggle-labels" type="button" class="px-2.5 py-1.5 rounded-lg text-xs font-medium bg-[var(--secondary)] text-[var(--secondary-foreground)] hover:opacity-90 border border-[var(--border)]">
+          Hide labels
+        </button>
+        <button id="quiz-next" type="button" class="px-3 py-1.5 rounded-lg text-xs font-medium bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90">
+          Skip
+        </button>
+      </div>
+    </section>
+
+    <!-- Interactive Map Card (Top) -->
+    <section aria-label="Interactive map of the United States" class="rounded-xl bg-[var(--card)] border border-[var(--border)] overflow-hidden">
+      <!-- Map Toolbar -->
+      <div class="px-3 py-2 sm:px-4 border-b border-[var(--card-border)] flex flex-wrap items-center justify-between gap-2">
+        <!-- Region Filter Pills -->
+        <div class="flex items-center gap-1.5 overflow-x-auto whitespace-nowrap py-0.5" role="group" aria-label="Filter by U.S. region">
+          <button type="button" data-region-filter="all" class="region-filter-btn px-2.5 py-1 rounded-md text-xs font-medium bg-[var(--secondary)] text-[var(--foreground)] border border-[var(--border)] transition-colors">
+            All 50
+          </button>
+          <button type="button" data-region-filter="West" class="region-filter-btn inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-medium text-[var(--muted-foreground)] hover:text-[var(--foreground)] border border-transparent transition-colors">
+            <span class="w-2 h-2 rounded-full region-dot-west"></span>West
+          </button>
+          <button type="button" data-region-filter="Midwest" class="region-filter-btn inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-medium text-[var(--muted-foreground)] hover:text-[var(--foreground)] border border-transparent transition-colors">
+            <span class="w-2 h-2 rounded-full region-dot-midwest"></span>Midwest
+          </button>
+          <button type="button" data-region-filter="South" class="region-filter-btn inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-medium text-[var(--muted-foreground)] hover:text-[var(--foreground)] border border-transparent transition-colors">
+            <span class="w-2 h-2 rounded-full region-dot-south"></span>South
+          </button>
+          <button type="button" data-region-filter="Northeast" class="region-filter-btn inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-medium text-[var(--muted-foreground)] hover:text-[var(--foreground)] border border-transparent transition-colors">
+            <span class="w-2 h-2 rounded-full region-dot-northeast"></span>Northeast
+          </button>
+        </div>
+
+        <!-- Zoom Controls -->
+        <div class="flex items-center gap-1 shrink-0" role="group" aria-label="Map zoom controls">
+          <button id="zoom-out" type="button" title="Zoom out (-)" aria-label="Zoom out" class="w-7 h-7 inline-flex items-center justify-center rounded-md bg-[var(--secondary)] text-[var(--foreground)] border border-[var(--border)] hover:opacity-85 disabled:opacity-40 text-sm font-medium">
+            −
+          </button>
+          <span id="zoom-readout" class="w-12 text-center text-xs font-mono tabular-nums text-[var(--muted-foreground)]">100%</span>
+          <button id="zoom-in" type="button" title="Zoom in (+)" aria-label="Zoom in" class="w-7 h-7 inline-flex items-center justify-center rounded-md bg-[var(--secondary)] text-[var(--foreground)] border border-[var(--border)] hover:opacity-85 disabled:opacity-40 text-sm font-medium">
+            +
+          </button>
+          <button id="zoom-reset" type="button" title="Reset zoom (0)" class="ml-1 px-2.5 h-7 inline-flex items-center justify-center rounded-md bg-[var(--secondary)] text-[var(--foreground)] border border-[var(--border)] hover:opacity-85 text-xs font-medium">
+            Reset
+          </button>
+        </div>
+      </div>
+
+      <!-- SVG Map Canvas -->
+      <div id="map-viewport" class="map-viewport relative w-full bg-[var(--content)] overflow-hidden" style="aspect-ratio: 1030 / 615; max-height: 520px;">
+        <svg id="us-map" viewBox="0 0 1030 615" class="w-full h-full block" role="img" aria-label="Interactive map of the 50 United States">
+          <g id="map-viewport-group">
+            <!-- Inset dividers for Alaska and Hawaii -->
+            <g id="inset-frames" opacity="0.35" pointer-events="none">
+              <path d="M18 456 H208 V606" fill="none" stroke="var(--border)" stroke-width="1" stroke-dasharray="4 4" vector-effect="non-scaling-stroke" />
+              <path d="M214 520 H340 V606" fill="none" stroke="var(--border)" stroke-width="1" stroke-dasharray="4 4" vector-effect="non-scaling-stroke" />
+            </g>
+            <g id="states-layer"></g>
+            <g id="labels-layer"></g>
+            <g id="callouts-layer"></g>
+          </g>
+        </svg>
+
+        <!-- Hover Tooltip -->
+        <div id="map-tooltip" class="hidden pointer-events-none absolute z-20 px-2.5 py-1.5 rounded-lg bg-[var(--card)] border border-[var(--border)] shadow-md text-xs">
+          <div id="tooltip-title" class="font-semibold text-[var(--foreground)]"></div>
+          <div id="tooltip-sub" class="text-[var(--muted-foreground)]"></div>
+        </div>
+
+        <!-- Subtle interaction hint -->
+        <div id="pan-hint" class="pointer-events-none absolute bottom-2 left-3 text-xs text-[var(--muted-foreground)] opacity-75 hidden sm:block">
+          Scroll or use + / − to zoom · Drag to pan when zoomed
+        </div>
+      </div>
+    </section>
+
+    <!-- State Information Card (Directly Below the Map) -->
+    <section id="state-card-container" aria-live="polite" class="rounded-xl bg-[var(--card)] border border-[var(--border)] overflow-hidden">
+      <!-- Empty / Welcome State (shown before clicking a state) -->
+      <div id="empty-card" class="p-5 sm:p-6">
+        <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+          <div class="space-y-1">
+            <h2 class="text-base font-semibold text-[var(--foreground)]">Select a state on the map above</h2>
+            <p class="text-xs text-[var(--muted-foreground)]">
+              Click any state or East Coast badge to inspect its capital city, population, land area, statehood year, 4 largest cities, and top 4 economic activities.
+            </p>
+          </div>
+          <div class="flex items-center gap-1.5 flex-wrap shrink-0">
+            <span class="text-xs text-[var(--muted-foreground)] mr-1">Try:</span>
+            <button type="button" data-quick-state="CA" class="px-2.5 py-1 rounded-md text-xs font-medium bg-[var(--secondary)] text-[var(--secondary-foreground)] border border-[var(--border)] hover:border-[var(--primary)] transition-colors">CA · California</button>
+            <button type="button" data-quick-state="TX" class="px-2.5 py-1 rounded-md text-xs font-medium bg-[var(--secondary)] text-[var(--secondary-foreground)] border border-[var(--border)] hover:border-[var(--primary)] transition-colors">TX · Texas</button>
+            <button type="button" data-quick-state="NY" class="px-2.5 py-1 rounded-md text-xs font-medium bg-[var(--secondary)] text-[var(--secondary-foreground)] border border-[var(--border)] hover:border-[var(--primary)] transition-colors">NY · New York</button>
+            <button type="button" data-quick-state="HI" class="px-2.5 py-1 rounded-md text-xs font-medium bg-[var(--secondary)] text-[var(--secondary-foreground)] border border-[var(--border)] hover:border-[var(--primary)] transition-colors">HI · Hawaii</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Populated State Details Card -->
+      <div id="state-detail-card" class="hidden">
+        <!-- Card Header -->
+        <div class="px-4 py-4 sm:px-6 border-b border-[var(--card-border)] flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div class="flex items-center gap-3 min-w-0">
+            <div id="card-code" class="w-11 h-11 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] flex items-center justify-center text-base font-bold tracking-wider shrink-0">
+              CA
+            </div>
+            <div class="min-w-0">
+              <div class="flex items-center gap-2 flex-wrap">
+                <h2 id="card-name" class="text-lg sm:text-xl font-semibold tracking-tight text-[var(--foreground)]">California</h2>
+                <span id="card-region-badge" class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-xs font-medium bg-[var(--secondary)] text-[var(--secondary-foreground)]">
+                  <span id="card-region-dot" class="w-1.5 h-1.5 rounded-full"></span>
+                  <span id="card-region-text">West · Pacific</span>
+                </span>
+              </div>
+              <p id="card-tagline" class="text-xs text-[var(--muted-foreground)] mt-0.5"></p>
+            </div>
+          </div>
+
+          <div class="flex items-center gap-1.5 shrink-0">
+            <button id="card-zoom-btn" type="button" class="px-2.5 py-1.5 rounded-lg text-xs font-medium bg-[var(--secondary)] text-[var(--secondary-foreground)] border border-[var(--border)] hover:border-[var(--primary)] transition-colors">
+              Zoom to state
+            </button>
+            <button id="card-prev-btn" type="button" title="Previous state (Left arrow)" aria-label="Previous state" class="w-8 h-8 inline-flex items-center justify-center rounded-lg bg-[var(--secondary)] text-[var(--foreground)] border border-[var(--border)] hover:border-[var(--primary)] text-xs">
+              ←
+            </button>
+            <button id="card-next-btn" type="button" title="Next state (Right arrow)" aria-label="Next state" class="w-8 h-8 inline-flex items-center justify-center rounded-lg bg-[var(--secondary)] text-[var(--foreground)] border border-[var(--border)] hover:border-[var(--primary)] text-xs">
+              →
+            </button>
+          </div>
+        </div>
+
+        <!-- Key Facts Strip -->
+        <div class="grid grid-cols-2 lg:grid-cols-4 border-b border-[var(--card-border)] bg-[var(--content)]">
+          <div class="px-4 py-3 sm:px-5 border-b lg:border-b-0 border-r border-[var(--card-border)]">
+            <div class="text-xs text-[var(--muted-foreground)]">Capital City</div>
+            <div id="card-capital" class="text-base font-semibold text-[var(--foreground)] mt-0.5">Sacramento</div>
+          </div>
+          <div class="px-4 py-3 sm:px-5 border-b lg:border-b-0 lg:border-r border-[var(--card-border)]">
+            <div class="flex items-center justify-between gap-2">
+              <span class="text-xs text-[var(--muted-foreground)]">State Population</span>
+              <span id="card-pop-rank" class="text-xs font-medium text-[var(--primary)] tabular-nums shrink-0">#1</span>
+            </div>
+            <div id="card-population" class="text-base font-semibold text-[var(--foreground)] tabular-nums mt-0.5">39,431,263</div>
+          </div>
+          <div class="px-4 py-3 sm:px-5 border-r border-[var(--card-border)]">
+            <div class="flex items-center justify-between gap-2">
+              <span class="text-xs text-[var(--muted-foreground)]">Land Area</span>
+              <span id="card-area-rank" class="text-xs font-medium text-[var(--primary)] tabular-nums shrink-0">#3</span>
+            </div>
+            <div id="card-area" class="text-base font-semibold text-[var(--foreground)] tabular-nums mt-0.5">155,779 sq mi</div>
+          </div>
+          <div class="px-4 py-3 sm:px-5">
+            <div class="flex items-center justify-between gap-2">
+              <span class="text-xs text-[var(--muted-foreground)]">Statehood</span>
+              <span id="card-admission" class="text-xs font-medium text-[var(--muted-foreground)] tabular-nums shrink-0">31st state</span>
+            </div>
+            <div id="card-statehood" class="text-base font-semibold text-[var(--foreground)] tabular-nums mt-0.5">1850</div>
+          </div>
+        </div>
+
+        <!-- Two-Column Details: 4 Largest Cities & Top 4 Economic Activities -->
+        <div class="grid grid-cols-1 md:grid-cols-2 divide-y md:divide-y-0 md:divide-x divide-[var(--card-border)]">
+          <!-- 4 Largest Cities -->
+          <div class="p-4 sm:p-6">
+            <div class="flex items-baseline justify-between gap-2 mb-3.5">
+              <h3 class="text-sm font-semibold text-[var(--foreground)]">4 Largest Cities</h3>
+              <span class="text-xs text-[var(--muted-foreground)]">City population (U.S. Census est.)</span>
+            </div>
+            <ol id="card-cities" class="space-y-3"></ol>
+          </div>
+
+          <!-- Top 4 Main Economic Activities -->
+          <div class="p-4 sm:p-6">
+            <div class="flex items-baseline justify-between gap-2 mb-3.5">
+              <h3 class="text-sm font-semibold text-[var(--foreground)]">Top 4 Economic Activities</h3>
+              <span class="text-xs text-[var(--muted-foreground)]">Key industries</span>
+            </div>
+            <ol id="card-economy" class="space-y-3"></ol>
+          </div>
+        </div>
+      </div>
+    </section>
+
+  </div>
+
+  <script>
+    // =========================================================================
+    // 1. Geographically accurate Albers USA 50-state SVG paths (from us-atlas)
+    //    ViewBox: 0 0 1030 615 (topology-preserving shared borders)
+    // =========================================================================
+    const STATE_PATHS = {
+      AL: "M642 384l47 -4l13 47l6 9l-1 3l3 1l-3 3v3l-1 4l3 7l-1 8l3 4l-50 5l-1 3l2 3l3 1v4l1 1l-2 4l-9 2l4 -2l-3 -2l-1 -5l-2 -1l-1 1v7h-1l-2 -1h-3l-4 -34l2 -69Z",
+      AK: "M99 570h1l2 -4l1 -1v3v-1l1 1l1 -1v2h-2l-2 1ZM93 575l3 -2h1v1v-2h3l-1 -1h2h-1h1v1l2 -1l1 1h-1v2l2 -1l-1 2l-2 -1l1 1l-3 2h2l-2 1l-1 -1l-1 2l-2 1l1 -3l-2 3ZM44 547l2 1l4 -1l1 2v2l-3 1l-4 -3ZM31 601l3 -1l2 -2l1 1l-2 -2h1l2 -1v1h1h1l-2 2l2 -1l-3 3l-5 1ZM51 505l8 -4l5 -1h2l-1 4l6 1l2 -2l1 1l-1 -2h-2l1 -1l-2 -3h1l2 4l-1 -2l1 -2l-3 -1l-3 -1l-1 -4l-7 -8l2 -1l1 -2h5l2 -1l3 -5l3 -4h3l5 -3l1 1l3 -1l2 -3l4 1l-1 3l2 -3l1 1v2h1l3 -1l2 1v1l2 1l-1 1h2l5 -1l5 2h5l3 1l4 -2l7 2l14 73h4l1 -1l3 -1v2l7 5l2 3l3 -3v-4l2 -2l3 1l1 2h1l2 3l5 2l7 8v1l2 -1v2h1l1 2l1 -1l6 2h1l3 6l-2 5h-1l-2 -3l1 -1l-1 -3l-1 -1l1 2v3h-3l-1 -1v-3v3h-1l-1 -5l-1 3l-1 -1l-1 -1v-1l1 -1v-1l-4 -3l-3 -1l-2 -3h3l-3 -1l-2 -2l-1 -1v1h-2l-6 -7l5 8l-2 -1h-2l-2 -3v1l-2 -2l-1 1l3 1l1 2l-2 2l-8 -5l-7 -2l1 -1l-1 -3v2l-2 1h-5l1 -1h-6l-6 2l-1 1l2 -2l-4 -1h1h-1v-2l-1 2l-3 -1l1 -1l-2 1l1 1l-3 1v-2l3 -1v-1l-1 1v-1h-2l2 -1h-2l-1 -1l1 -1l-1 2l-1 -2v2l-4 1l1 -2h-1l-1 2l1 1v2l1 -1v1v2l1 1l-1 1h-1v-2v2h-3l-1 1v-2v2l-1 -1v3l-2 -1l1 1l-2 2l-1 -2l-1 3h-2l-1 1l-1 -1v-1l4 -3l-2 1l-2 -1l2 -4v-3l4 -3l1 1l1 -1l2 1l-3 -2l2 -3h-1l-1 2h-3l-3 2l-1 2h1l-4 5v1l-1 1l-1 1h1l-1 1l-4 3v2h2l2 2l-4 3v2l-4 2l-1 2l-1 -1l-1 2h-1v1l-1 -1l-1 2h1l-1 2h-2l-1 2l-1 -1l-2 2v1h-2l-1 1l2 1l-2 2l-1 -1v1h-4l-1 3l1 -2l-1 -1l-4 3l-1 -1l-2 2l-1 -1l1 -1h-1l-2 3l-1 -1l1 1h-1l-1 1l-1 -1v-2v3h-2v-1h-1l1 1l-2 1l1 1l-1 -1l-1 1h-3l-1 1h-2l-1 -2l3 -1l4 -1l1 1l1 -2h2l5 -5h4v1v1l1 -1l2 1l-2 -2l2 -2l6 -4h1l2 -3l3 -3l1 -4v-3l2 -3l-4 2l-2 -2v-1l-1 1v3l-1 1l-3 -5l-1 1l-1 -1v-1l-6 3l-1 -1l1 -2l-1 -3l2 -1l-2 -6l-1 1l-2 1h-4v-2l-4 -4h1h-1l1 -2v-2h1l-1 -2l-1 1l-1 -2l1 -1l-2 -1v-1h2l-1 -1h1l1 -2l3 -4l3 -4h1l3 2l3 -3h4l2 -2v-4l-2 -1l1 -1h1l1 -1l-1 -2l-1 1h-3l-2 3l-1 -3l-1 1l1 1l-2 -1h-5l-4 -2l-1 -5l1 1l1 -1l-4 -2ZM25 603l2 -2h2v-2h3l-4 3ZM34 518l1 -2l3 2h1l3 3l3 1l-1 1h-2l-1 1l-3 -4h-3l-1 -1ZM185 573l1 -2l-1 -1h2l6 4h-2v1h1h1l1 1l1 2l1 2h-3l1 -1h-1l-1 -2v2l-2 -1l1 2l1 -1l1 1h-1l1 1h-1l-3 -3h-1v-1l1 -1l-3 -2v-2l-1 2ZM180 567l2 -1v1l-1 -2h1l3 -1l4 3l-3 2h-2l-1 4ZM175 556l1 1h2l2 2l1 2l-2 -2l2 4l-1 3l-2 -1l1 -2ZM174 565l1 -2h2l4 10l-6 -5h1l-1 -3ZM173 566l1 -1l1 1v1l-1 1ZM169 561v-2h1l2 -1l3 1l1 1h-1l2 3h-1l-2 -1v2v1h-1Z",
+      AZ: "M145 407h4l1 -2v-4l-3 -1v-1l1 -4l-1 -1l1 -2l2 -1l2 -2l1 -3h1v-6l2 -1l1 -2l3 -1l3 -2l-4 -5l-1 -6l-2 -4l1 -3l1 -1l-1 -1l2 -1l-1 -8l1 -3v-4l1 -2l-1 -1l1 -4h3h4l1 4h2l3 -4l3 -18l89 15l-18 128l-39 -6l-66 -38l1 -3Z",
+      AR: "M523 355l81 -3v2l1 1v2l-2 2l-3 5l12 -1l2 2l-3 1l2 1l-5 2l1 2h1v1l-2 1l1 1l-1 -1l-1 1l1 2l-1 1v-1l-2 1v1l1 -1l1 1l-1 1l-1 1v1h1l1 1h-1l1 1l-2 1v2h-2v1l1 2l-3 2v-2h-1l1 3l-2 1v-2l-1 2l2 1l-1 1v-1h-1l1 3v3l-2 1v1v1v-2l-2 1l1 1l-2 1v1h-1h-1l3 1l-1 1l-1 -1l-1 1l2 1l-1 1l-1 1v1h-1v-1l-1 1l1 1l-1 1l2 2h-3v2l2 1h-1l-1 -1l-2 1l2 2h-1v2v1h1v-1h1v1l-2 1l1 1l1 -2h1l-2 2l1 3l1 -1v1v2h-2v1l1 1l-1 1l-54 2v-12l-3 -1l-1 1l-1 -1l-1 1l-3 -2l1 -40Z",
+      CA: "M77 374l4 3v3l-2 -2v-2ZM75 384l3 6h-1l-1 -1ZM57 355l3 2l4 1l-4 1l-3 -2ZM50 355h4l1 3h-3ZM33 160l67 19l-17 67l74 110l-1 3l2 4l1 6l4 5l-3 2l-3 1l-1 2l-2 1v6h-1l-1 3l-2 2l-2 1l-1 2l1 1l-1 4v1l3 1v4l-1 2h-4l-46 -5l1 -2l-1 -2h-1v-3l1 -1v-6l-2 -6l-9 -11l-2 -1v1h-1l-3 -2l1 -2l-1 -5l-4 -1l-2 1l-5 -4l-1 -1l-1 -3l-4 -5l-6 -1l-4 -3l-6 -1v-2l-3 -2l2 -2v-1l1 -2l-1 -2l2 -5l-4 -2v-1l1 -4v-1l-2 -1l-2 -4l-1 -2l-1 -2l-1 -3v-3l-5 -9l1 -5l-1 -1l3 -1l2 -3l-1 -3l-1 -2h-3l-4 -7l2 -3l-1 -3v-1l1 -6h2v5l4 4l-1 -1l1 -4l-3 -3l1 -3h-1v-2l3 -1v-1l-1 -2l-2 1l-1 2l1 1l-2 1l1 1l-1 -1v2h-1l-4 -6l-3 -1l2 -3v-2l-1 -1v-4l-3 -3l-4 -10l2 -3l-1 -8l3 -3v-7l-2 -5v-2l-4 -5l1 -4l9 -11v-3l3 -6l1 -7l-2 -2Z",
+      CO: "M277 237l48 6l36 4l34 2l-1 23l-4 69l-18 -2l-57 -5l-50 -6Z",
+      CT: "M871 184l11 -2l1 -1l16 -3l3 13v2l-5 2l-4 2l-5 2h-3v-1l-3 5l-1 -1l-3 3v1l-4 2l-2 -2l4 -3l-2 -2Z",
+      DE: "M845 245l2 -3l1 -1h3l-1 3l-2 3h1v2l4 3l2 6l2 3l3 2h1l3 7l-11 3Z",
+      FL: "M794 604l1 -2l5 -4l4 1l1 1l-3 2h-2l-4 2ZM777 558l3 4l3 1l-1 1l-2 -1ZM711 469l3 6l52 -4l1 5h3v-5l-1 -2v-3h1v-1l5 1h5l3 10l4 10l8 14l10 11l1 3l-1 1v2l2 5l5 7l10 20l2 26l-1 -2l-1 1l-1 4l1 3l-1 3l1 -1l2 -5v2l-2 7l-6 6l3 -4l1 -3h-2l-4 2l-2 -1l-5 3l-2 -1v-1v-3l-4 -7h-2l-1 -2l-5 -2l-1 1l-3 -4l-2 -7l-4 -3h-1v1l-1 1l-2 -5h1l1 1v-4l-1 -3l-1 1l1 3l-2 1l-1 1v-3l-12 -14l1 1l1 -1l4 -6v-2v-1h-2l1 2l-2 -1v-2l-3 -1v1l-1 1h2l1 2v3h-2v2v-2l-3 -4l-1 -7l2 3l-1 -2l2 -6v-4l-3 -5l1 -2l-2 -3h-1v-2h-4l-1 1l-1 -3h-2l-1 -3l-4 -2l-1 -3l-2 -1l-4 -4l-7 -3l-2 1l-3 -1l-1 3v2h-2h-1l-7 5v-1l-2 2h-2l2 2l6 -4l-1 2l-5 3l-4 -2l-3 1l-1 -4v-1l2 4v-2l-2 -3l-10 -6l-7 -2h-11l-14 4l2 -4l-1 -1v-4l-3 -1l-2 -3l1 -3Z",
+      GA: "M689 380l24 -3l22 -3v1l-3 4v3l6 3h3l3 6l4 5l5 2l2 2l1 2l3 1l3 3v2l2 1v1l1 1l1 1l5 2v2l2 2l1 5l5 3l2 4l-1 1l1 2l5 2h1v1l-2 1l1 1l-1 1h-2v1h1l-1 2h-2l2 1v2l-1 1l-1 1h1l-1 4v3l-1 2v3l-2 1h2v6h-5l-5 -1v1h-1v3l1 2v5h-3l-1 -5l-52 4l-3 -6l-3 -4l1 -8l-3 -7l1 -4v-3l3 -3l-3 -1l1 -3l-6 -9Z",
+      HI: "M305 584l5 -5l-1 -5l1 -1l5 3l7 2l4 4v2h2v3l4 2v1l-3 3l-4 2h-3l-5 3l-3 5l-5 -3l-1 -1l1 -5ZM292 558v-2l2 -1l2 4l4 -2l2 1l2 2l2 1l1 1l-2 2l-6 2l-2 -1v-4l-4 -1ZM292 567l2 -2l1 1v1ZM284 558h3l2 2v1l-3 1ZM279 554l1 -3l5 1l1 -1v1l5 1l-2 2h-1l-5 -1ZM258 543h3l4 -3l2 4v2l2 1v-1h1v1l1 2l-3 1l-2 -1h-4ZM226 533l1 -3l4 -2l1 1l2 -1l3 2l-1 4l-3 2h-3ZM216 537l4 -4v3h-2l-1 2Z",
+      ID: "M171 102l-1 -2l1 -2l-1 -4l14 -58l14 3l-5 23l4 7v2l-1 1l1 2h-2l3 4l3 2l3 7l1 1v2l2 2v2l1 -1l1 1v2h4l-4 8v2h-1v1l1 1l-1 1l1 4h-2l-1 2v2l-1 1v2h2l1 3l2 -2h2l3 -3l2 3l-1 2h1v4l2 5l1 2v2l-1 1v2l2 2l1 -1l2 2l1 7l2 3l1 -3h2l5 2l2 -3l2 2h4l1 1l2 -1l3 1l1 -3h1l1 -1l3 6l1 1l-9 56l-49 -9l-49 -10l9 -41l2 -4v-2l2 -1l-1 -2h-1l-1 -1h-1l-1 -3l5 -7l2 -1l3 -3v-2l2 -2l2 -4l5 -6l-1 -3l-3 -2Z",
+      IL: "M576 265l1 -1v-2v-1v-2l4 -1v-3l3 -3v-4l-3 -3l1 -4l9 -3l2 -2l1 -3l2 -2v-7l-4 -2l-1 -3l-4 -3v-1l47 -3v5l6 13l5 54h-1l1 3l-2 1l2 4l1 1v2l1 2l-5 12l-2 -1l-1 2l1 2l-1 1h1v1h-1v2l-1 1l1 1l-1 -1l1 3l-2 3l2 3v1l-7 3v2l2 3l-1 2h-1l-5 -2l-4 -1l-2 4l-1 1l1 1h-1l-1 -2h-1l1 2l-2 -1l-2 -5l-1 -1l1 -2l-2 -3v-1l1 -1l-1 -2l-6 -4h-2l1 -1l-3 -2l-5 -4v-4l2 -5l-1 -3l2 -3l-6 -2l-2 2l-2 -1l-1 -3h1l-1 -4l-6 -4l-1 -2l-5 -4l-3 -9v-3Z",
+      IN: "M640 230h2v1h3l7 -3l34 -4v1l7 59l-2 2l2 1l-1 2h2v3h-3l-3 3l-3 -1h-2l1 4l-2 2l-1 1l-1 3l-1 1h-2l-1 3v3l-2 2l-4 -2v-2l-2 -1v1h1l-2 1h-1l1 1l-1 1v2l-1 1l-1 1h-1l1 -1h-2l-1 -2l-1 1l-3 2l-1 2l-1 1v-2l-4 -1l-3 1l-1 -2v3l-1 1l-1 -2l-2 1l-2 -1l1 2l-1 1h-2l-1 -3l1 1l-1 -1l1 -1v-2h1v-1h-1l1 -1l-1 -2l1 -2l2 1l5 -12l-1 -2v-2l-1 -1l-2 -4l2 -1l-1 -3h1Z",
+      IA: "M491 195h43l42 -2l1 3l2 3l-2 3l1 5l2 4l6 1l1 3v1l4 3l1 3l4 2v7l-2 2l-1 3l-2 2l-9 3l-1 4l3 3v4l-3 3v3l-4 1v2v1v2l-1 1l-1 -1v-1l-4 -3l-40 2h-29v-2l-2 -1l1 -4l-1 -6l1 -1h-1l-1 -2l1 -1h-1v-3h-1v-2l-1 1l-1 -1v-4l1 -2l-2 -2l1 -2h-2v-3l-2 -1l1 -2l-2 -3l1 -2l-1 -1l-2 -3l-1 -2v-1l1 -2l1 -4l1 -2l-1 -2h-1l-1 -2h1v-2l-1 -1v-2Z",
+      KS: "M394 272l60 3h56l3 3h3l1 1v1v1l1 -1l-1 1h-1l-2 5l3 3v2l2 2l4 1v50h-64l-69 -3Z",
+      KY: "M621 340l-1 -1l1 -1l2 -4l4 1l5 2h1l1 -2l-2 -3v-2l7 -3v-1l-2 -3l2 -3h2l1 -1l-1 -2l2 1l2 -1l1 2l1 -1v-3l1 2l3 -1l4 1v2l1 -1l1 -2l3 -2l1 -1l1 2h2l-1 1h1l1 -1l1 -1v-2l1 -1l-1 -1h1l2 -1h-1v-1l2 1v2l4 2l2 -2v-3l1 -3h2l1 -1l1 -3l1 -1l2 -2l-1 -4h2l3 1l3 -3h3v-3h-2l1 -2l-2 -1l2 -2l1 -1l2 2l3 -2v2h3l2 5h6l2 2l2 1l1 -2h1l5 1h2l2 -3l2 -1l1 4h3l2 3l1 3l-1 3l4 3l-1 2l4 3l1 2l3 2h3l-6 7l-6 5v1l-2 2v2l-3 2l-1 2l-7 3l-2 2l-75 7v-1h-4v5l-24 1v-2l1 -1l2 1l1 -2l-1 -1l2 -1l-1 -1l1 -4Z",
+      LA: "M629 498l2 -3v2l1 1l-1 1v-1ZM577 511h3l3 1l-1 2h-2ZM535 435l54 -2v2h1v-1h1v2l-1 1v2h2l-2 2l1 2l1 -2l1 1l-1 1l1 1h-2v1l2 1l1 2h1l-1 1v2l-1 -1l-3 1v2h3v-1l-1 3h-1h1l-2 2v1l-1 1l-2 1v1h2l-3 2v2l-1 -1l-1 1l2 1l-2 1l1 4l-1 -2l-1 1l2 3h-3l2 5l-1 1l37 -2l-2 8l3 4l2 5l2 1l-2 1l-2 2v1h-2l-1 1l1 1h2v1l1 1l2 -1v-2l2 -2h2l-1 2h1v1l2 -2l1 1v1l-2 1h2l-3 1l1 1h1v1l-2 -1l-1 3l-1 -1h-1v1l-2 1l1 1l-2 -1l1 1v1l3 2v1l4 1v-1l2 2v-1l3 3h1h1l-2 1h1l-1 1l-1 3l-2 -2l-3 4l2 -4v-2l-1 -1v2h-1l-2 -2l-3 -1l-4 -1l-7 6l-2 -4l-1 -1l-1 2l-1 -3l-1 2h-2v1l-2 3l-2 1v1l-1 -1l-2 -2l-6 -1l-2 -2l2 -1l1 1h1v1h1l-1 -2l-2 -2l-2 1v-2l-2 1l-1 -2h-1v-2h-2v-2l-5 1l1 -3h-3l-3 2h-1v1h2l-1 1l1 1h1v1l-5 1l-6 -1l-11 -4h-6l-7 2l-2 -3l4 -5v-5l-1 -1l1 -3l-1 -2l4 -7l-1 -1l1 -1l-1 -2h1l-1 -4l-1 1v-3l-1 -1v-1l-2 -2l1 -1l-2 -2v-4l-5 -5Z",
+      ME: "M931 119l2 -2l1 2l-1 2ZM910 150l-2 -1l-1 -2l-3 -3l-1 -4l-12 -38l1 -1l3 2l-1 -4l1 -1l2 1l-2 -3l2 -4l2 -2l-1 -1l2 -3v-1h-1l-1 -1l1 -4h-1v-4l2 -2l-1 -7l7 -19h3l1 3l2 1l5 -3l3 -1v-2h3l7 4l8 24l-1 1l1 2l1 3l1 -1l2 2l3 -1l1 2l-1 1l2 2l-1 2l3 3l1 -2h2l4 5l1 2l-2 4l-1 1l-1 -1l-2 1l1 1l-1 2h-1l1 1l-1 2l-1 -2l-2 1v-1l-1 3l-2 1v2l-1 -1l-2 1v3h1l-3 1l-2 -2l2 -2h-1l-3 1l2 3l-1 3l1 3l-1 -2l-1 -1l-1 -1l1 -1l-2 -1h-1l-1 -4l-1 2l-1 1l1 1l-1 5v1h1v1v2h-1l-2 4v-2l-1 1v-2l-1 1l-1 3l-1 -1v2l-1 -1v2l-1 -1v2l-1 1l-1 -1h-1l-1 2l-2 1v4l-1 -1l-1 1v4l-2 1Z",
+      MD: "M782 257l63 -12l8 28l11 -3l-1 10l-7 3l-1 1h-2l-1 1v-2v-1h-1l1 -2l-2 1v-1l1 -1l-1 -1v-3l-1 3l-1 -2v3h-2l-5 -5h2l-1 -2v-1h4l-4 -3l-2 2l1 -4h1v-2l-3 1v1v-4l1 1l2 -1v-2h-1v2l-2 -3l1 -4l1 -1l2 -1h-1l1 -2h-1l1 -2l-2 1l-1 1l2 1l-3 2l-1 -2l1 4l-1 -2h-1l1 2l-1 1h1l-2 2l-3 -1l4 2v2l1 1l-1 1v1v2l-1 2l2 5l3 3v1h-1v1h2l-1 1l2 2l1 2l-3 -2v1l-3 -2l-3 1l-2 -3l1 2h-2l-2 -3l-3 2h-1l-1 -2l2 -4v-1l1 -1v-2l2 -3l-3 -2l-1 2l-8 -3l1 -2l-2 -2h-3l-2 -3l-1 -1v-2l-3 1l-3 -2l-2 2h-1l-1 2h-1v1l-3 1l-3 -2l-2 5l-2 -1l-3 5l-3 3Z",
+      MA: "M928 187l2 -1l2 -2l1 2l-1 1l-1 1ZM918 188h1l2 -4l3 2v-1l1 2l-5 1v1ZM871 168l13 -3l19 -4v-2h1l1 -2h1v-1l3 -1l2 4l3 -1v2l-3 2v1l-2 3l1 1v2l2 -2l3 2l2 2v2h-1l3 1l1 3l2 1h3l4 -3l-1 -3l-1 1l-1 -3h-2v-1l3 1l1 1l3 6v3l-1 -2l-5 2l-9 8l4 -5v-3l-2 -1v3l-3 1v2l-2 1l-1 -3h-1l-1 -1l-2 -1l-3 -5l-6 2l-16 3l-1 1l-11 2Z",
+      MI: "M677 131l5 1l-1 2l-1 -1ZM662 139l1 -4h1l1 3l-1 1ZM652 228l3 -4l4 -8l1 -6v-5l-1 -7l-7 -14l2 -4l-2 -5l3 -7v-8l2 -1v-4h1l1 -2l2 1l3 -6l1 -1l-1 2l1 2l-1 2v-1v4l1 1l1 -3h-1l1 -2l-1 5l1 1l2 -5l-1 -7l3 -3l4 -1l-3 -2l-1 -2l3 -4h-1h3v-1l6 2h4l2 3h3l5 2h2l2 2h-1l3 5l-2 -1l-1 1l1 2l2 1l1 4v8l-1 2h-1l-1 5l-1 1v1h-3l-1 2v4l1 2l4 1l3 -3l-1 -1l1 -3l1 1l1 -1l-2 -1h2l1 -1l5 -3l3 1l2 3l4 14l3 5l-1 9l-2 2l-1 -2l1 -1l-1 -1l-2 1l1 2l-2 2v4l-2 1l-1 2l1 3l-4 5l-1 4l-22 3v-1ZM601 92l9 -6l4 -2l-4 5l-5 2l2 1l-4 1ZM585 123l6 -3l4 -3l6 -1l4 -4h2l1 -3l5 -3l2 -3l4 -2l5 -1l2 1l-4 1l1 1l-4 3l-4 6l1 5l4 -5l-2 3l2 -2l4 -1l4 2l3 4l2 1v2h4l1 -1l4 2v-1h2l-1 -2h1v1l1 1l2 -3l5 -3l10 -1l3 -2l5 -1l-1 2v4l1 1h3l3 -1v1l2 -1l1 -1l4 -1l1 6l-1 1l-1 1h2l2 1v1l1 1h2h1v-1l-1 -1l3 -1l3 3l-1 2l-9 -1l-4 2l-2 -1l-1 -1h-2l-1 2l1 2v1l-5 -4l-5 -1h-3l-3 4h-3v1l-2 -1l-4 1l-1 3l-3 3v2l-2 -2l1 -2h1v-3l-1 2h-2l-1 3h-2l-1 -3v3l-2 2l-6 12v1l-2 -2l1 -3l-1 -2l-1 1h-2l1 -3v-1v-1v-1v-1l-3 -2h-2l-1 -1l1 -1v-1l-7 -2l-2 1h-2l-5 -3l-17 -3l-2 -4Z",
+      MN: "M479 71h32v-9h3l2 2l2 12h1l1 1h4l1 1l6 1l1 2l4 -1v-1h2h6l5 1l-1 2h3l2 5h2l-1 -2l1 -1h3l2 3h3l2 3l1 -1v2l5 -1l5 -4l2 3l10 -1l4 3l2 -1h4l-8 4l-8 4l-5 3l-9 10l-9 8l1 2l-1 -1l-1 1l-1 1h-1v14v1h-2v1h-1l-3 2l-1 3l-1 1v3h1l2 3v1l-1 3v4h-1l1 4l-1 4l5 4h3l2 3l5 2l1 3l5 4h2l4 5l-1 4l1 2l-42 2h-43v-41l-1 -1l-3 -1l-3 -5l5 -5v-2v-9l-2 -3l-1 -5l-1 -21l-4 -13v-8v-3Z",
+      MS: "M589 433l1 -1l-1 -1v-1h2v-2v-1l-1 1l-1 -3l2 -2h-1l-1 2l-1 -1l2 -1v-1h-1v1h-1v-1v-2h1l-2 -2l2 -1l1 1h1l-2 -1v-2h3l-2 -2l1 -1l-1 -1l1 -1v1h1v-1l1 -1l1 -1l-2 -1l1 -1l1 1l1 -1l-3 -1h1h1v-1l2 -1l-1 -1l2 -1v2v-1v-1l2 -1v-3l-1 -3h1v1l1 -1l-2 -1l1 -2v2l2 -1l-1 -3h1v2l3 -2l-1 -2l39 -3l2 2l-2 69l4 34l-2 2l-8 -1l-7 2v-1h-1v1l-1 2l-1 1h-1l-2 -1l-2 -5l-3 -4l2 -8l-37 2l1 -1l-2 -5h3l-2 -3l1 -1l1 2l-1 -4l2 -1l-2 -1l1 -1l1 1v-2l3 -2h-2v-1l2 -1l1 -1v-1l2 -2h-1h1l1 -3v1h-3v-2l3 -1l1 1v-2l1 -1h-1l-1 -2l-2 -1v-1h2l-1 -1l1 -1l-1 -1l-1 2l-1 -2l2 -2h-2v-2l1 -1v-2h-1v1h-1Z",
+      MO: "M502 262h29l40 -2l4 3v1l1 1l-1 3v3l3 9l5 4l1 2l6 4l1 4h-1l1 3l2 1l2 -2l6 2l-2 3l1 3l-2 5v4l5 4l3 2l-1 1h2l6 4l1 2l-1 1v1l2 3l-1 2l1 1l2 5l2 1l-1 -2h1l1 2h1h1l-1 4l1 1l-2 1l1 1l-1 2l-2 -1l-1 1v2l-1 1v-1v-1h-2l1 2v2l-1 2l1 1h-1h-2l2 3l-2 3l-12 1l3 -5l2 -2v-2l-1 -1v-2l-81 3v-11v-50l-4 -1l-2 -2v-2l-3 -3l2 -5h1l1 -1l-1 1v-1v-1l-1 -1h-3l-3 -3l-2 -1v-2l-1 -1v-1l-2 -2l-2 -3l1 -3l-2 1Z",
+      MT: "M198 39l35 7l52 9l41 5l51 6l-6 68l-2 22l-48 -5l-63 -9l-2 12l-1 -1l-3 -6l-1 1h-1l-1 3l-3 -1l-2 1l-1 -1h-4l-2 -2l-2 3l-5 -2h-2l-1 3l-2 -3l-1 -7l-2 -2l-1 1l-2 -2v-2l1 -1v-2l-1 -2l-2 -5v-4h-1l1 -2l-2 -3l-3 3h-2l-2 2l-1 -3h-2v-2l1 -1v-2l1 -2h2l-1 -4l1 -1l-1 -1v-1h1v-2l4 -8h-4v-2l-1 -1l-1 1v-2l-2 -2v-2l-1 -1l-3 -7l-3 -2l-3 -4h2l-1 -2l1 -1v-2l-4 -7Z",
+      NE: "M365 201l39 3l53 2v1l7 5h2l2 -3l10 1l1 2h3v1h1l4 2l-1 1l2 2h3l1 1l-1 2l2 3l-1 2l2 1v3h2l-1 2l2 2l-1 2v4l1 1l1 -1v2h1v3h1l-1 1l1 2h1l-1 1l1 6l-1 4l2 1v2v1l2 -1l-1 3l2 3l2 2v1l1 1v2l2 1h-56l-60 -3l1 -23l-34 -2Z",
+      NV: "M100 179l49 12l49 10l-22 112l-3 18l-3 4h-2l-1 -4h-4h-3l-1 4l1 1l-1 2v4l-1 3l1 8l-2 1l1 1l-1 1l-74 -110Z",
+      NH: "M886 111l1 -5l-1 -1l2 -2l1 1h2v-2l12 38l1 4l3 3l1 2l2 1l-1 5l-3 1v1h-1l-1 2h-1v2l-19 4l-2 -3v-2l1 -1l-2 -13l1 -5l1 -8l-1 -4v-1l3 -2l3 -4v-3l-2 -2l1 -4l-1 -2Z",
+      NJ: "M849 246l1 -2l1 -3l4 -2v-2l6 -6l-6 -5h-1l-1 -2l-2 -1l-1 -2l2 -5l-2 -2l2 -3l1 -5l2 -2l15 5l-1 7v1l-2 1v3v1l1 1l1 -1h2l2 15l-2 8l-4 6l-3 8h-1v-5l-3 -1l-1 1l-9 -4v-3l-1 -1Z",
+      NM: "M265 328l50 6l57 5v12h-1l-8 102l-68 -6l-1 2l2 3l-32 -4l-1 10l-16 -2Z",
+      NY: "M869 217l1 1l-2 2l-1 1v-3ZM768 200l5 -6l3 -2l2 -3l2 -3l-2 -4h-1v-2h-1l-1 -4l9 -4l12 -2l4 2l2 -1l7 -2l2 -1l6 -6h1l2 -2l-2 -5l-1 -1v-1l1 1l1 -2l-1 -1l-1 1v-1l-2 -1v-4l5 -5l2 -3l7 -10l5 -5h2l22 -5l1 9l2 4l1 3l-1 6l3 5v5l2 -2l1 2l4 18v16l3 17l2 2l-4 3l2 2l-1 2v2h-1l1 1l1 -2l3 -3h5l1 -1l8 -3l4 -4l1 -1v2h1h1l2 1l3 -3l-7 7l-13 8l-5 3l-4 1l-2 1v-1l-2 1l-1 -3l1 -7l-15 -5l-1 -1l-4 -1l-3 -2l-1 -5l-1 -1l-2 1l-2 -3l-72 14Z",
+      NC: "M863 350l1 -2l7 -5l-1 -7l-1 -4l2 4v8l-4 2ZM756 334l38 -5l65 -13l3 7l6 9l-4 -4l-4 -9l-1 -1h-2v-1h-1l2 2l4 7l-3 -3l1 2h-2l-4 -2l3 3l-2 1l-2 -1l2 1l-5 -1l3 2l-3 3l-3 -1l-1 -2l-1 -3v3l2 5l11 -4l1 1v2l1 5v-7l2 -1h1l2 3l1 3l-1 2l-2 1l-3 6l-7 1l-2 -3l2 -1l-3 1l2 3l-9 -2l1 2l9 1l1 1l-1 5l-3 3l-4 -2v2l4 1l2 -2l3 -1v-2l2 2h1l-1 -1h2v2l-2 2l-1 4h-1l-1 -1v-1v2h-1l3 1l6 -11h1l-5 7l-2 5v-1h-3l-6 2l-9 7l-4 7l-1 7l-4 -1l-6 3l-25 -18l-20 3l-1 -2l-3 -4l-2 2v-2l-24 3l-1 -1v1l-6 3l-6 3l-22 3v-6l1 -1h2l1 -1v-2l2 -3l2 -1l5 -1l6 -6h3l1 -3v-1h1l1 -2l2 -2l1 3h1l4 -5l1 -1h2v1h2l1 -5l2 -1h2l-1 -2Z",
+      ND: "M377 66l54 3l48 2l2 7v3v8l4 13l1 21l1 5l2 3v9l-57 -2l-61 -4Z",
+      OH: "M686 225l22 -3l10 3l1 -1l1 1l1 -1l2 3h3l7 -4h5l6 -7l12 -7l5 30l-2 1v1l1 2l1 4l-2 5l1 4l-1 1v6l-5 6l-2 2l-2 -2l-2 2v2h-2l-1 2l1 2l-1 1l1 3h-1l-1 2l-1 -3h-2l-2 5l1 4l-2 1v3l-5 2l-2 -3h-3l-1 -4l-2 1l-2 3h-2l-5 -1h-1l-1 2l-2 -1l-2 -2h-6l-2 -5h-3v-2l-3 2l-2 -2l-1 1Z",
+      OK: "M372 339l18 2l69 3h64v11l4 26l-1 40l-1 -1h-3l-1 -2h-1l-3 -2h-1l-2 -2l-2 -1l-1 2h-4l-1 -1l-5 2l-2 -1l-1 1h-2l-2 2h-1l-1 2l-2 -2h-1l-1 -1l-2 -1l1 -1h-2v1l-1 1l-1 -1h-1l-1 -2h-2l1 1l-2 2l-1 2h-1l-1 -5v2l-2 -1l-1 2h-1v-2l-3 -1v-1h-1l-4 3l-2 -1l1 -2l-3 -1l-1 -3v1l-4 -1l-2 2l-3 -3l-2 1l-4 -2h-4l-1 -3l-3 -3v2l-3 -1l-1 1h-2l-3 -4l-2 -1l2 -44l-54 -3Z",
+      OR: "M71 70h1l1 3l4 1l3 3v3l-1 7l6 4h4l5 -1l7 2l2 1v2l2 -1l2 1l5 -1l3 2h3l5 -1h4l2 -1l7 2l3 -1l32 7l1 5l3 2l1 3l-5 6l-2 4l-2 2v2l-3 3l-2 1l-5 7l1 3h1l1 1h1l1 2l-2 1v2l-2 4l-9 41l-49 -12l-67 -19l-2 -3v-5l3 -6l-1 -6l2 -3l3 -7l5 -4l2 -5l9 -22l4 -9l3 -9l1 -6l2 -1v-5l2 2v-1l2 1Z",
+      PA: "M756 209l6 -4v-1h1l5 -4l1 6l72 -14l2 3l2 -1l1 1l1 5l3 2l4 1l1 1l-2 2l-1 5l-2 3l2 2l-2 5l1 2l2 1l1 2h1l6 5l-6 6v2l-4 2h-3l-1 1l-2 3l-63 12l-17 3l-4 -21Z",
+      RI: "M911 183h1l1 3l-1 2l-2 -4l1 3l-2 1ZM902 193v-2l-3 -13l6 -2l3 5l2 1l-1 2v-1l-2 -2v2l-1 1h1l1 2h-1l1 2v3Z",
+      SC: "M735 374l6 -3l6 -3v-1l1 1l24 -3v2l2 -2l3 4l1 2l20 -3l25 18l-3 2l-4 4l-3 7l1 5l-3 2v2h-2h-1l-1 1l-1 1l1 1l-4 4h-1h-1l2 1v1l-2 2l-3 1l-3 3h-3l1 2v2l-3 2l-2 -2l-1 1l3 2l-4 3v2l-5 -2l-1 -2l1 -1l-2 -4l-5 -3l-1 -5l-2 -2v-2l-5 -2l-1 -1l-1 -1v-1l-2 -1v-2l-3 -3l-3 -1l-1 -2l-2 -2l-5 -2l-4 -5l-3 -6h-3l-6 -3v-3l3 -4Z",
+      SD: "M369 156l2 -22l61 4l57 2v2l-5 5l3 5l3 1l1 1v41h-3v2l1 1v2h-1l1 2h1l1 2l-1 2l-1 4l-1 2v1l1 2l2 3h-3l-2 -2l1 -1l-4 -2h-1v-1h-3l-1 -2l-10 -1l-2 3h-2l-7 -5v-1l-53 -2l-39 -3Z",
+      TN: "M612 363l2 -3l-2 -3h2h1l-1 -1l1 -2v-2l1 -1v1l1 -1l24 -1v-5h4v1l75 -7l36 -6v1l-1 4l1 2h-2l-2 1l-1 5h-2v-1h-2l-1 1l-4 5h-1l-1 -3l-2 2l-1 2h-1v1l-1 3h-3l-6 6l-5 1l-2 1l-2 3v2l-1 1h-2l-1 1v6l-24 3l-47 4l-39 3v-1h2v-2l2 -1l-1 -1h1l-1 -1h-1v-1l1 -1l1 -1l-1 -1l-1 1v-1l2 -1v1l1 -1l-1 -2l1 -1l1 1l-1 -1l2 -1v-1h-1l-1 -2l5 -2l-2 -1l3 -1Z",
+      TX: "M372 351l54 3l-2 44l2 1l3 4h2l1 -1l3 1v-2l3 3l1 3h4l4 2l2 -1l3 3l2 -2l4 1v-1l1 3l3 1l-1 2l2 1l4 -3h1v1l3 1v2h1l1 -2l2 1v-2l1 5h1l1 -2l2 -2l-1 -1h2l1 2h1l1 1l1 -1v-1h2l-1 1l2 1l1 1h1l2 2l1 -2h1l2 -2h2l1 -1l2 1l5 -2l1 1h4l1 -2l2 1l2 2h1l3 2h1l1 2h3l1 1l3 2l1 -1l1 1l1 -1l3 1v12v23l5 5v4l2 2l-1 1l2 2v1l1 1v3l1 -1l1 4h-1l1 2l-1 1l1 1l-4 7l1 2l-1 3l1 1v5l-4 5l2 3l-6 1l-13 7l2 -2l2 -2h2l-1 -1l-5 1l2 -3v-2h-2l-2 2h-1h-1l-1 3l3 1v4l-4 4l-1 -1v2l3 -2l3 -3l1 -1l1 1l-13 11l-18 9l-10 8l-4 4l-6 11l-2 8l1 6l3 16l-2 -10h-2l1 -1l-2 -7l1 -10l6 -13l6 -6l7 -4v-1l-5 2v-2h-2v4l-3 2h-2v-1l-3 2l1 1l2 -1v1l-3 5l-1 -1h-5l2 1v2l3 1l-4 8l-2 1h1l-1 -2l-2 3h4l-1 10v4l1 3h1l2 5l-1 1v3l2 1h1v2h-2l-2 1v2l-2 -1l-4 -4h-3h-5l-4 -1l-2 -2h-1l-2 -1l-4 -1l-3 -3l-5 -1v-2l-2 -1l-2 -7l-3 -4v-5l-2 -2l2 -4h-1v-1l-2 -2l-2 -1l-3 -3l-1 -4h-1l-2 -4l-2 -1l-2 -2l-1 -5l-3 -4v-4l-2 -2l-1 -4l-2 -2v-1l-4 -3l-1 -3l-4 -2v-2v2l-3 -5h-2v-1l-3 1l-3 -1h-5l-1 -2h-4l-1 2l-2 -1l-4 1l-2 5l-1 4h-1l-1 2h1l-3 1l-2 5l-4 -1l-2 -1l-3 -3h-1l-3 -3l-4 -1l-3 -2l-2 -3h-1l-3 -3l-3 -7v-6l-3 -5l-1 -5l-5 -5l-3 -2l-3 -3l-1 -2l-3 -2l-3 -5l-4 -3l-3 -6l-3 -2l-2 -3l1 -2l68 6l8 -102Z",
+      UT: "M198 201l49 9l-3 22l33 5l-12 91l-89 -15Z",
+      VT: "M858 118l28 -7l1 2l-1 4l2 2v3l-3 4l-3 2v1l1 4l-1 8l-1 5l2 13l-1 1v2l2 3l-13 3l-4 -18l-1 -2l-2 2v-5l-3 -5l1 -6l-1 -3l-2 -4Z",
+      VA: "M855 284l1 -1l7 -3l-2 4l-2 2l-1 9l-2 4l1 2l-3 3l-1 -3v-4l1 -9l2 -2l-2 -1ZM747 313l1 1l-1 1h1v2l2 2l3 1h2l3 -4l3 2l6 -3h1l-1 -2l2 1l4 -4l1 2l3 -3l-1 -1l2 -2l-2 -1l7 -14l-1 -1l2 -3v-4h2l1 2l3 1l2 -2l2 -9l3 2v-3l3 -3l3 -5l-1 -1l1 -3v-3l10 6l1 -5h3l2 2l-1 2l8 3l2 2v1v2l-1 1v1h-2v5l1 2l4 -2l2 4h4h2l2 2l6 2l-1 2v4h1l-1 1l-2 -1l-1 1l-2 -3l-6 -4l8 8h4v1h1l1 1v3l-3 -1v1l2 2l-3 1h1h1l1 1l2 1v2h-1l-1 2l-4 -3l-1 -2l-2 1l-2 -1l-1 1l3 1l1 -2l1 3l4 2v1l2 -1l1 1v-2h1l3 1l1 -1l5 8l-65 13l-38 5v-1l-36 6l2 -2l7 -3l1 -2l3 -2v-2l2 -2v-1l6 -5Z",
+      WA: "M93 51l2 -3v2l1 1l-2 1ZM95 31l3 -3h1v3l-1 -1l-2 2h1v1v4l1 -2l2 2l-1 3l-1 -3l-1 1l-1 -2l1 -3h-1ZM91 21h2l1 2l-1 -2l3 -1l2 2h-1v2l-1 3l-4 -3ZM184 36l-14 58l1 4l-1 2l1 2l-32 -7l-3 1l-7 -2l-2 1h-4l-5 1h-3l-3 -2l-5 1l-2 -1l-2 1v-2l-2 -1l-7 -2l-5 1h-4l-6 -4l1 -7v-3l-3 -3l-4 -1l-1 -3h-1l-2 -1h-3l-2 -2l-1 1l3 -8v1l-1 5h1v-3v1l2 -1l-1 -3l3 -1l-1 -1l-2 1l-1 -2v-3l1 1l4 -1l-4 -3v2h-1l1 -5v-5l1 -9l-3 -6l1 -4l2 -3l-1 -2l3 1l7 7l4 1l4 3h2h2l1 2h2v3l1 -1v-2h2l-1 1v1l1 -1v2h-1l1 3h-1l-3 4l1 -3h-1l-7 8l4 1v-1h-3l3 -4l4 -1l2 -2l2 -1v-2l1 1l-1 4l-1 -1v4l-1 1l1 1l-3 4l-1 2l-1 -2l1 -2l-1 1l-1 2l2 1l-2 1l-1 -3l1 -2l-1 1l-1 3h1v1l1 1l4 -4l1 1v-1h2v-5l1 -1v-1l3 -6h1v-6h-2l1 3l-2 -2l1 -2h2v-2l-1 -1v-2l-2 1l-1 -2l1 -1h1l2 2v-2l1 -1v-1v-2v-1l-2 1v-1l-1 -1v-2l1 -1l-1 -1l1 -1l40 11Z",
+      WV: "M733 295l5 -2v-3l2 -1l-1 -4l2 -5h2l1 3l1 -2h1l-1 -3l1 -1l-1 -2l1 -2h2v-2l2 -2l2 2l2 -2l5 -6v-6l1 -1l-1 -4l2 -5l-1 -4l-1 -2v-1l2 -1l4 21l17 -3l2 12l3 -3l3 -5l2 1l2 -5l3 2l3 -1v-1h1l1 -2h1l2 -2l3 2l3 -1v2l1 1l2 3l-1 5l-10 -6v3l-1 3l1 1l-3 5l-3 3v3l-3 -2l-2 9l-2 2l-3 -1l-1 -2h-2v4l-2 3l1 1l-7 14l2 1l-2 2l1 1l-3 3l-1 -2l-4 4l-2 -1l1 2h-1l-6 3l-3 -2l-3 4h-2l-3 -1l-2 -2v-2h-1l1 -1l-1 -1h-3l-3 -2l-1 -2l-4 -3l1 -2l-4 -3l1 -3Z",
+      WI: "M579 113l2 -1l1 1h1l-2 2ZM579 118l3 -2l1 1l-4 2ZM560 121h3l15 -6l2 1l-2 3v1l-1 3l3 -1v-2l3 2l2 1l3 1l2 4l17 3l5 3h2l2 -1l7 2v1l-1 1l1 1h2l3 2v1v1v1v1l-1 3h2l1 -1l1 2l-1 3l2 2v3l-3 1l-2 5l-1 4h1h1l3 -3l2 -4l2 -2l1 1l2 -7l2 -1v-1l2 -1l-1 4l-1 1l-1 4l-1 2l-3 6v5v4l-2 2l-1 5l1 4l-2 10l1 6l2 5v4v2l-47 3l-1 -3l-6 -1l-2 -4l-1 -5l2 -3l-2 -3l-1 -3l-1 -2l1 -4l-4 -5h-2l-5 -4l-1 -3l-5 -2l-2 -3h-3l-5 -4l1 -4l-1 -4h1v-4l1 -3v-1l-2 -3h-1v-3l1 -1l1 -3l3 -2h1v-1h2v-1v-14h1l1 -1l1 -1Z",
+      WY: "M369 156l-4 45l-4 46l-36 -4l-48 -6l-33 -5l3 -22l9 -56l2 -12l63 9Z"
+    };
+
+    // Bounding boxes [minX, minY, maxX, maxY] for smooth "Zoom to State"
+    const STATE_BBOXES = {
+      AL:[642,380,711,492], AK:[25,465,203,603], AZ:[142,313,265,456], AR:[523,352,614,435],
+      CA:[18,160,163,407],  CO:[265,237,395,341], CT:[871,178,902,208], DE:[845,241,864,273],
+      FL:[660,465,824,604], GA:[689,374,787,476], HI:[216,528,332,603], ID:[149,36,256,210],
+      IL:[575,212,647,340], IN:[638,224,694,320], IA:[488,193,596,265], KS:[390,272,523,344],
+      KY:[617,283,747,351], LA:[535,433,637,524], ME:[891,46,957,150],  MD:[782,245,864,285],
+      MA:[871,155,933,189], MI:[585,84,722,228],  MN:[479,62,598,195],  MS:[582,384,646,495],
+      MO:[502,260,622,364], MT:[193,39,377,156],  NE:[361,201,510,275], NV:[83,179,198,356],
+      NH:[881,102,910,165], NJ:[849,204,873,259], NM:[247,328,372,458], NY:[768,118,903,221],
+      NC:[713,316,871,386], ND:[371,66,489,140],  OH:[686,209,761,295], OK:[372,339,527,421],
+      OR:[31,69,176,191],   PA:[756,192,861,260], RI:[899,176,913,193], SC:[732,365,823,435],
+      SD:[365,134,491,218], TN:[603,333,756,387], TX:[294,351,546,598], UT:[176,201,277,328],
+      VT:[858,111,888,168], VA:[720,259,863,339], WA:[63,14,184,102],   WV:[733,239,814,320],
+      WI:[548,112,642,215], WY:[244,142,369,247]
+    };
+
+    // Hand-tuned label coordinates for direct-on-state 2-letter labels
+    const LABEL_POS = {
+      AL:[673,432], AK:[115,522], AZ:[207,384], AR:[564,392], CA:[77,294],
+      CO:[331,290], FL:[784,528], GA:[737,428], ID:[199,165], IL:[614,274],
+      IN:[666,271], IA:[540,228], KS:[456,309], KY:[693,324], LA:[568,483],
+      ME:[922,96],  MI:[682,186], MN:[524,137], MS:[617,438], MO:[561,314],
+      MT:[287,100], NE:[434,240], NV:[141,250], NM:[310,393], NY:[829,172],
+      NC:[803,348], ND:[430,104], OH:[724,253], OK:[477,379], OR:[104,135],
+      PA:[806,227], SC:[780,392], SD:[429,172], TN:[674,361], TX:[432,469],
+      UT:[227,270], VA:[806,307], WA:[126,60],  WV:[762,286], WI:[595,168],
+      WY:[308,195]
+    };
+
+    // Clickable callout badges with leader lines for compact East Coast states + Hawaii
+    const CALLOUTS = {
+      VT: { anchor: [872, 126], box: [852, 84] },
+      NH: { anchor: [895, 152], box: [994, 148] },
+      MA: { anchor: [908, 173], box: [994, 178] },
+      RI: { anchor: [906, 187], box: [994, 208] },
+      CT: { anchor: [889, 198], box: [994, 238] },
+      NJ: { anchor: [866, 233], box: [994, 268] },
+      DE: { anchor: [856, 262], box: [994, 298] },
+      MD: { anchor: [834, 270], box: [994, 328] },
+      HI: { anchor: [276, 558], box: [242, 586] }
+    };
+
+    // =========================================================================
+    // 2. Complete 50-State Geography & Economy Dataset (U.S. Census est.)
+    // =========================================================================
+    const STATES_DATA = [
+      {
+        code: "AL", name: "Alabama", region: "South", subregion: "East South Central",
+        tagline: "Yellowhammer State · Gulf Coast & Rocket City hub",
+        capital: "Montgomery", population: 5157699,
+        cities: [
+          { name: "Huntsville", pop: 225564 },
+          { name: "Birmingham", pop: 196644 },
+          { name: "Montgomery", pop: 195287 },
+          { name: "Mobile", pop: 182595 }
+        ],
+        economy: [
+          { name: "Aerospace & Defense", detail: "NASA Marshall Space Flight Center, Redstone Arsenal, and Airbus assembly in Mobile." },
+          { name: "Automotive Manufacturing", detail: "Major assembly plants for Mercedes-Benz, Honda, Hyundai, and Toyota-Mazda." },
+          { name: "Healthcare & Biosciences", detail: "UAB Medical Center and biomedical research corridors in Birmingham and Huntsville." },
+          { name: "Agriculture & Forestry", detail: "Leading U.S. producer of poultry, timber, paper products, cotton, and peanuts." }
+        ]
+      },
+      {
+        code: "AK", name: "Alaska", region: "West", subregion: "Pacific",
+        tagline: "The Last Frontier · Largest U.S. state by area",
+        capital: "Juneau", population: 740133,
+        cities: [
+          { name: "Anchorage", pop: 286075 },
+          { name: "Fairbanks", pop: 32070 },
+          { name: "Juneau", pop: 31555 },
+          { name: "Wasilla", pop: 10398 }
+        ],
+        economy: [
+          { name: "Oil & Natural Gas", detail: "North Slope crude production and the Trans-Alaska Pipeline System." },
+          { name: "Commercial Fishing & Seafood", detail: "Nation's largest wild-caught salmon, pollock, halibut, and crab harvest." },
+          { name: "Tourism & Cruises", detail: "Glacier parks, Inside Passage cruises, wildlife, and Denali expeditions." },
+          { name: "Mining & Air Cargo Logistics", detail: "Zinc, gold, and silver mining alongside Anchorage's global air freight hub." }
+        ]
+      },
+      {
+        code: "AZ", name: "Arizona", region: "West", subregion: "Mountain",
+        tagline: "Grand Canyon State · Fast-growing Southwest tech hub",
+        capital: "Phoenix", population: 7582384,
+        cities: [
+          { name: "Phoenix", pop: 1650070 },
+          { name: "Tucson", pop: 547239 },
+          { name: "Mesa", pop: 511648 },
+          { name: "Chandler", pop: 280167 }
+        ],
+        economy: [
+          { name: "Semiconductors & Advanced Tech", detail: "Major chip fabrication facilities (Intel, TSMC) across the Phoenix metro." },
+          { name: "Aerospace & Defense", detail: "Missile systems, helicopters, and avionics centered in Tucson and Mesa." },
+          { name: "Healthcare & Real Estate", detail: "Rapid population growth driving hospital systems, construction, and finance." },
+          { name: "Tourism & Copper Mining", detail: "Grand Canyon, Sedona hospitality, plus leading U.S. copper output." }
+        ]
+      },
+      {
+        code: "AR", name: "Arkansas", region: "South", subregion: "West South Central",
+        tagline: "The Natural State · Ozarks, Delta agriculture & global retail",
+        capital: "Little Rock", population: 3088354,
+        cities: [
+          { name: "Little Rock", pop: 203842 },
+          { name: "Fayetteville", pop: 101680 },
+          { name: "Fort Smith", pop: 89770 },
+          { name: "Springdale", pop: 88415 }
+        ],
+        economy: [
+          { name: "Retail & Logistics", detail: "Global headquarters of Walmart and J.B. Hunt Transport in Northwest Arkansas." },
+          { name: "Agriculture & Food Processing", detail: "Top U.S. rice producer alongside major poultry (Tyson Foods) and soybean farms." },
+          { name: "Timber & Paper Products", detail: "Extensive pine and hardwood forests supplying lumber and packaging mills." },
+          { name: "Steel & Aerospace Manufacturing", detail: "Northeast Arkansas steelmaking hub and business jet completions in Little Rock." }
+        ]
+      },
+      {
+        code: "CA", name: "California", region: "West", subregion: "Pacific",
+        tagline: "Golden State · Largest state economy and population in the U.S.",
+        capital: "Sacramento", population: 39431263,
+        cities: [
+          { name: "Los Angeles", pop: 3820914 },
+          { name: "San Diego", pop: 1388320 },
+          { name: "San Jose", pop: 969655 },
+          { name: "San Francisco", pop: 808988 }
+        ],
+        economy: [
+          { name: "Technology & AI", detail: "Silicon Valley and Bay Area global leadership in software, chips, and biotech." },
+          { name: "Agriculture & Wine", detail: "Central Valley grows over a third of U.S. vegetables and two-thirds of fruits and nuts." },
+          { name: "Entertainment & Media", detail: "Hollywood film, streaming, gaming, and digital media ecosystems in Southern California." },
+          { name: "International Trade & Logistics", detail: "Ports of Los Angeles, Long Beach, and Oakland anchor Pacific Rim commerce." }
+        ]
+      },
+      {
+        code: "CO", name: "Colorado", region: "West", subregion: "Mountain",
+        tagline: "Centennial State · Rocky Mountain aerospace & outdoor hub",
+        capital: "Denver", population: 5957493,
+        cities: [
+          { name: "Denver", pop: 716577 },
+          { name: "Colorado Springs", pop: 488664 },
+          { name: "Aurora", pop: 395052 },
+          { name: "Fort Collins", pop: 170376 }
+        ],
+        economy: [
+          { name: "Aerospace & Defense", detail: "Spacecraft engineering, satellite operations, and U.S. Space Force hubs." },
+          { name: "Technology & Telecom", detail: "Front Range software, cloud, cybersecurity, and telecommunications corridor." },
+          { name: "Tourism & Outdoor Recreation", detail: "World-class ski resorts, Rocky Mountain National Park, and hospitality." },
+          { name: "Energy & Agriculture", detail: "Natural gas, wind/solar clean tech, cattle ranching, and craft brewing." }
+        ]
+      },
+      {
+        code: "CT", name: "Connecticut", region: "Northeast", subregion: "New England",
+        tagline: "Constitution State · Insurance, finance & precision engineering",
+        capital: "Hartford", population: 3675069,
+        cities: [
+          { name: "Bridgeport", pop: 148028 },
+          { name: "Stamford", pop: 136226 },
+          { name: "New Haven", pop: 135319 },
+          { name: "Hartford", pop: 119669 }
+        ],
+        economy: [
+          { name: "Insurance & Financial Services", detail: "Hartford insurance headquarters and Fairfield County asset management." },
+          { name: "Aerospace & Naval Defense", detail: "Jet engines (Pratt & Whitney), helicopters (Sikorsky), and submarines (Electric Boat)." },
+          { name: "Healthcare & Life Sciences", detail: "Yale biomedical research, pharmaceuticals, and medical device innovation." },
+          { name: "Higher Education & Media", detail: "Ivy League and research universities plus sports broadcasting (ESPN)." }
+        ]
+      },
+      {
+        code: "DE", name: "Delaware", region: "South", subregion: "South Atlantic",
+        tagline: "The First State · Corporate law & financial services center",
+        capital: "Dover", population: 1051917,
+        cities: [
+          { name: "Wilmington", pop: 71675 },
+          { name: "Dover", pop: 39894 },
+          { name: "Newark", pop: 30879 },
+          { name: "Middletown", pop: 25468 }
+        ],
+        economy: [
+          { name: "Financial & Corporate Services", detail: "Credit card banking, corporate incorporations, and specialized business law." },
+          { name: "Chemicals & Life Sciences", detail: "Materials science, pharmaceuticals, and R&D rooted in Wilmington and Newark." },
+          { name: "Agriculture & Poultry", detail: "Delmarva Peninsula broiler chicken production, corn, and soybeans." },
+          { name: "Healthcare & Coastal Tourism", detail: "Regional hospital systems and Atlantic beach resorts like Rehoboth and Lewes." }
+        ]
+      },
+      {
+        code: "FL", name: "Florida", region: "South", subregion: "South Atlantic",
+        tagline: "Sunshine State · Tourism, spaceflight & Americas trade gateway",
+        capital: "Tallahassee", population: 23372215,
+        cities: [
+          { name: "Jacksonville", pop: 985843 },
+          { name: "Miami", pop: 455924 },
+          { name: "Tampa", pop: 403364 },
+          { name: "Orlando", pop: 320742 }
+        ],
+        economy: [
+          { name: "Tourism & Hospitality", detail: "Theme parks in Orlando, beaches, cruise ports, and international visitors." },
+          { name: "Finance, Real Estate & Trade", detail: "Miami as a Latin American banking hub plus rapid statewide housing growth." },
+          { name: "Aerospace & Space Launch", detail: "Kennedy Space Center, Cape Canaveral commercial launches, and aviation tech." },
+          { name: "Healthcare & Agriculture", detail: "Large medical networks alongside citrus, sugarcane, and winter vegetables." }
+        ]
+      },
+      {
+        code: "GA", name: "Georgia", region: "South", subregion: "South Atlantic",
+        tagline: "Peach State · Southeast logistics, film & corporate hub",
+        capital: "Atlanta", population: 11180878,
+        cities: [
+          { name: "Atlanta", pop: 510823 },
+          { name: "Augusta", pop: 202096 },
+          { name: "Columbus", pop: 201877 },
+          { name: "Macon", pop: 156512 }
+        ],
+        economy: [
+          { name: "Logistics & Transportation", detail: "Hartsfield-Jackson Airport, Port of Savannah, and UPS headquarters." },
+          { name: "Corporate Services & FinTech", detail: "Fortune 500 hubs (Delta, Home Depot, Coca-Cola) and payment processors." },
+          { name: "Film & Digital Media", detail: "Major U.S. motion picture and television studio production cluster." },
+          { name: "Agriculture & Advanced Manufacturing", detail: "Leading producer of poultry, pecans, peanuts, peaches, and EV/aerospace plants." }
+        ]
+      },
+      {
+        code: "HI", name: "Hawaii", region: "West", subregion: "Pacific",
+        tagline: "Aloha State · Pacific archipelago of volcanic islands",
+        capital: "Honolulu", population: 1446146,
+        cities: [
+          { name: "Honolulu", pop: 344967 },
+          { name: "East Honolulu", pop: 50922 },
+          { name: "Pearl City", pop: 45295 },
+          { name: "Hilo", pop: 44186 }
+        ],
+        economy: [
+          { name: "Tourism & Hospitality", detail: "Resorts, eco-tourism, and cultural travel across Oahu, Maui, Kauai, and Hawaii Island." },
+          { name: "U.S. Defense & Federal Operations", detail: "Indo-Pacific Command, Pearl Harbor-Hickam, and strategic Pacific bases." },
+          { name: "Real Estate & Construction", detail: "High-value residential, resort, and infrastructure development." },
+          { name: "Specialty Agriculture & Astronomy", detail: "Kona coffee, macadamia nuts, tropical fruit, and Maunakea observatories." }
+        ]
+      },
+      {
+        code: "ID", name: "Idaho", region: "West", subregion: "Mountain",
+        tagline: "Gem State · Agriculture, semiconductors & mountain wilderness",
+        capital: "Boise", population: 2001619,
+        cities: [
+          { name: "Boise", pop: 235421 },
+          { name: "Meridian", pop: 134801 },
+          { name: "Nampa", pop: 114268 },
+          { name: "Idaho Falls", pop: 68001 }
+        ],
+        economy: [
+          { name: "Agriculture & Food Processing", detail: "Nation's top potato producer plus dairy, wheat, barley, and sugar beets." },
+          { name: "Semiconductors & Technology", detail: "Micron Technology memory chip headquarters and Boise's tech startup sector." },
+          { name: "Nuclear Energy & Science", detail: "Idaho National Laboratory leading advanced reactor and cybersecurity research." },
+          { name: "Forestry & Outdoor Tourism", detail: "Timber harvesting, wood products, skiing (Sun Valley), and river recreation." }
+        ]
+      },
+      {
+        code: "IL", name: "Illinois", region: "Midwest", subregion: "East North Central",
+        tagline: "Prairie State · Midwest finance, rail & agricultural powerhouse",
+        capital: "Springfield", population: 12710158,
+        cities: [
+          { name: "Chicago", pop: 2664452 },
+          { name: "Aurora", pop: 177563 },
+          { name: "Joliet", pop: 150489 },
+          { name: "Naperville", pop: 150245 }
+        ],
+        economy: [
+          { name: "Finance & Professional Services", detail: "Chicago derivatives exchanges (CME, Cboe), banking, and corporate consulting." },
+          { name: "Transportation & Logistics", detail: "North America's central rail hub, O'Hare Airport, and inland shipping." },
+          { name: "Advanced Manufacturing", detail: "Heavy machinery, food processing, pharmaceuticals, and medical equipment." },
+          { name: "Agriculture & Biofuels", detail: "Top-tier corn, soybean, and ethanol production across fertile central plains." }
+        ]
+      },
+      {
+        code: "IN", name: "Indiana", region: "Midwest", subregion: "East North Central",
+        tagline: "Hoosier State · Crossroads of American manufacturing & life sciences",
+        capital: "Indianapolis", population: 6924275,
+        cities: [
+          { name: "Indianapolis", pop: 879293 },
+          { name: "Fort Wayne", pop: 269994 },
+          { name: "Evansville", pop: 115332 },
+          { name: "Fishers", pop: 104094 }
+        ],
+        economy: [
+          { name: "Automotive, RV & Steel Manufacturing", detail: "Leading U.S. steelmaker, RV capital (Elkhart), and auto/engine assembly." },
+          { name: "Pharmaceuticals & Medical Devices", detail: "Eli Lilly in Indianapolis and orthopedic device hub in Warsaw." },
+          { name: "Logistics & Freight Distribution", detail: "Interstate crossroads, FedEx air hub, and central Midwest warehousing." },
+          { name: "Agriculture & Agribusiness", detail: "Major producer of corn, soybeans, pork, and poultry." }
+        ]
+      },
+      {
+        code: "IA", name: "Iowa", region: "Midwest", subregion: "West North Central",
+        tagline: "Hawkeye State · Heartland agriculture, wind energy & insurance",
+        capital: "Des Moines", population: 3241488,
+        cities: [
+          { name: "Des Moines", pop: 210381 },
+          { name: "Cedar Rapids", pop: 135958 },
+          { name: "Davenport", pop: 100354 },
+          { name: "Sioux City", pop: 85727 }
+        ],
+        economy: [
+          { name: "Agriculture & Food Production", detail: "Nation's #1 producer of corn, pork, and eggs, plus major soybean harvests." },
+          { name: "Renewable Energy & Biofuels", detail: "Over half of electricity from wind power and top U.S. ethanol/biodiesel output." },
+          { name: "Insurance & Financial Services", detail: "Des Moines is one of America's largest insurance and fintech centers." },
+          { name: "Machinery & Avionics Manufacturing", detail: "Agricultural equipment (John Deere) and aerospace electronics in Cedar Rapids." }
+        ]
+      },
+      {
+        code: "KS", name: "Kansas", region: "Midwest", subregion: "West North Central",
+        tagline: "Sunflower State · Aviation capital & Great Plains breadbasket",
+        capital: "Topeka", population: 2970606,
+        cities: [
+          { name: "Wichita", pop: 396119 },
+          { name: "Overland Park", pop: 197089 },
+          { name: "Kansas City", pop: 152933 },
+          { name: "Olathe", pop: 147461 }
+        ],
+        economy: [
+          { name: "Aviation & Aerospace Manufacturing", detail: "Wichita ('Air Capital of the World') builds business jets and aerostructures." },
+          { name: "Agriculture & Livestock", detail: "Top U.S. wheat, sorghum, and beef cattle production and meatpacking." },
+          { name: "Biosciences & Animal Health", detail: "Kansas City Animal Health Corridor and NBAF biosecurity research." },
+          { name: "Logistics, Telecom & Wind Energy", detail: "Central U.S. freight rail/highway links and expansive Great Plains wind farms." }
+        ]
+      },
+      {
+        code: "KY", name: "Kentucky", region: "South", subregion: "East South Central",
+        tagline: "Bluegrass State · Bourbon, equine heritage & air-cargo hub",
+        capital: "Frankfort", population: 4588372,
+        cities: [
+          { name: "Louisville", pop: 622981 },
+          { name: "Lexington", pop: 320154 },
+          { name: "Bowling Green", pop: 76212 },
+          { name: "Owensboro", pop: 60031 }
+        ],
+        economy: [
+          { name: "Automotive & EV Battery Manufacturing", detail: "Major Toyota, Ford, Corvette, and electric vehicle battery plants." },
+          { name: "Global Air Logistics", detail: "UPS Worldport in Louisville and DHL/Amazon air hubs in Northern Kentucky." },
+          { name: "Bourbon Distilling & Agriculture", detail: "Produces ~95% of the world's bourbon plus Thoroughbred horses and tobacco." },
+          { name: "Healthcare & Energy", detail: "Louisville healthcare headquarters alongside coal, aluminum, and chemical plants." }
+        ]
+      },
+      {
+        code: "LA", name: "Louisiana", region: "South", subregion: "West South Central",
+        tagline: "Pelican State · Mississippi River ports, energy & Creole culture",
+        capital: "Baton Rouge", population: 4597740,
+        cities: [
+          { name: "New Orleans", pop: 364136 },
+          { name: "Baton Rouge", pop: 219573 },
+          { name: "Shreveport", pop: 177959 },
+          { name: "Lafayette", pop: 121467 }
+        ],
+        economy: [
+          { name: "Oil, LNG & Petrochemicals", detail: "Gulf refining, liquefied natural gas export terminals, and chemical corridors." },
+          { name: "Maritime Ports & Shipping", detail: "Port of South Louisiana and New Orleans move vast U.S. grain and cargo volumes." },
+          { name: "Seafood & Agriculture", detail: "Leading U.S. crawfish, shrimp, oyster fisheries, sugarcane, and rice farming." },
+          { name: "Tourism & Cultural Hospitality", detail: "New Orleans music, cuisine, festivals, conventions, and historic heritage." }
+        ]
+      },
+      {
+        code: "ME", name: "Maine", region: "Northeast", subregion: "New England",
+        tagline: "Pine Tree State · Rocky Atlantic coastline & vast northern woods",
+        capital: "Augusta", population: 1405012,
+        cities: [
+          { name: "Portland", pop: 69104 },
+          { name: "Lewiston", pop: 38598 },
+          { name: "Bangor", pop: 31997 },
+          { name: "South Portland", pop: 27225 }
+        ],
+        economy: [
+          { name: "Tourism & Coastal Hospitality", detail: "Acadia National Park, coastal harbors, outdoor lodges, and culinary travel." },
+          { name: "Forestry & Wood Products", detail: "Nearly 90% forested, producing timber, pulp, paper, and engineered wood." },
+          { name: "Commercial Fishing & Aquaculture", detail: "Nation's dominant lobster fishery plus oysters, scallops, and wild blueberries." },
+          { name: "Shipbuilding & Healthcare", detail: "Bath Iron Works naval destroyers, Portsmouth Naval Shipyard, and medical centers." }
+        ]
+      },
+      {
+        code: "MD", name: "Maryland", region: "South", subregion: "South Atlantic",
+        tagline: "Old Line State · Chesapeake Bay, biotech & federal research",
+        capital: "Annapolis", population: 6263220,
+        cities: [
+          { name: "Baltimore", pop: 565239 },
+          { name: "Frederick", pop: 85902 },
+          { name: "Gaithersburg", pop: 69243 },
+          { name: "Rockville", pop: 67117 }
+        ],
+        economy: [
+          { name: "Federal Agencies & Defense Tech", detail: "NSA, Fort Meade cybersecurity, NASA Goddard, and defense contractors." },
+          { name: "Biotechnology & Healthcare", detail: "NIH, Johns Hopkins Medicine, and the I-270 life sciences corridor." },
+          { name: "Port Logistics & Trade", detail: "Port of Baltimore leads in automotive roll-on/roll-off and Mid-Atlantic freight." },
+          { name: "Finance, Agriculture & Chesapeake Seafood", detail: "Asset management, poultry farming, and iconic Chesapeake blue crabs." }
+        ]
+      },
+      {
+        code: "MA", name: "Massachusetts", region: "Northeast", subregion: "New England",
+        tagline: "Bay State · Global leader in biotech, universities & finance",
+        capital: "Boston", population: 7136171,
+        cities: [
+          { name: "Boston", pop: 653833 },
+          { name: "Worcester", pop: 207621 },
+          { name: "Springfield", pop: 153672 },
+          { name: "Cambridge", pop: 118214 }
+        ],
+        economy: [
+          { name: "Biotechnology & Healthcare", detail: "Kendall Square pharma/biotech cluster and world-renowned Boston hospitals." },
+          { name: "Higher Education & Research", detail: "Over 100 colleges including MIT and Harvard fueling innovation and talent." },
+          { name: "Financial Services & Venture Capital", detail: "Major asset managers (Fidelity, State Street) and startup investment funds." },
+          { name: "Software, Robotics & Precision Tech", detail: "Enterprise software, defense electronics, autonomous robots, and clean tech." }
+        ]
+      },
+      {
+        code: "MI", name: "Michigan", region: "Midwest", subregion: "East North Central",
+        tagline: "Great Lakes State · Automotive engineering & freshwater coastlines",
+        capital: "Lansing", population: 10140459,
+        cities: [
+          { name: "Detroit", pop: 633218 },
+          { name: "Grand Rapids", pop: 196608 },
+          { name: "Warren", pop: 136655 },
+          { name: "Sterling Heights", pop: 133306 }
+        ],
+        economy: [
+          { name: "Automotive & Mobility Engineering", detail: "Headquarters of GM, Ford, and Stellantis North America plus EV R&D." },
+          { name: "Advanced Manufacturing & Furniture", detail: "Aerospace parts, robotics, office furniture (Grand Rapids), and chemicals." },
+          { name: "Agriculture & Food Processing", detail: "Top U.S. producer of tart cherries, dry beans, apples, and blueberries." },
+          { name: "Healthcare & Great Lakes Tourism", detail: "Major medical systems and four-season recreation across two peninsulas." }
+        ]
+      },
+      {
+        code: "MN", name: "Minnesota", region: "Midwest", subregion: "West North Central",
+        tagline: "Land of 10,000 Lakes · MedTech, Fortune 500s & iron ore",
+        capital: "Saint Paul", population: 5793151,
+        cities: [
+          { name: "Minneapolis", pop: 425115 },
+          { name: "Saint Paul", pop: 303820 },
+          { name: "Rochester", pop: 122413 },
+          { name: "Duluth", pop: 87680 }
+        ],
+        economy: [
+          { name: "Healthcare & Medical Devices", detail: "Mayo Clinic in Rochester, UnitedHealth Group, and Medtronic in 'Medical Alley'." },
+          { name: "Corporate Retail & Finance", detail: "High concentration of Fortune 500 firms including Target, Best Buy, and U.S. Bancorp." },
+          { name: "Agribusiness & Food Science", detail: "Cargill, General Mills, Hormel, and leading turkey, soybean, and sugar beet output." },
+          { name: "Manufacturing & Iron Mining", detail: "3M materials innovation and Mesabi Range taconite iron ore shipped via Duluth." }
+        ]
+      },
+      {
+        code: "MS", name: "Mississippi", region: "South", subregion: "East South Central",
+        tagline: "Magnolia State · Delta agriculture, shipbuilding & aerospace",
+        capital: "Jackson", population: 2943045,
+        cities: [
+          { name: "Jackson", pop: 143709 },
+          { name: "Gulfport", pop: 72823 },
+          { name: "Southaven", pop: 56851 },
+          { name: "Biloxi", pop: 49549 }
+        ],
+        economy: [
+          { name: "Agriculture, Aquaculture & Forestry", detail: "Nation's top farm-raised catfish producer plus poultry, timber, cotton, and soybeans." },
+          { name: "Automotive & Furniture Manufacturing", detail: "Nissan and Toyota assembly plants plus North Mississippi upholstered furniture." },
+          { name: "Shipbuilding & Aerospace Testing", detail: "Ingalls Shipbuilding naval vessels on the Gulf Coast and NASA Stennis Space Center." },
+          { name: "Healthcare & Gulf Coast Tourism", detail: "Regional medical centers and Biloxi-Gulfport resort hospitality." }
+        ]
+      },
+      {
+        code: "MO", name: "Missouri", region: "Midwest", subregion: "West North Central",
+        tagline: "Show-Me State · Gateway to the West, ag-tech & aerospace",
+        capital: "Jefferson City", population: 6245466,
+        cities: [
+          { name: "Kansas City", pop: 510704 },
+          { name: "St. Louis", pop: 281754 },
+          { name: "Springfield", pop: 170188 },
+          { name: "Columbia", pop: 129330 }
+        ],
+        economy: [
+          { name: "Aerospace & Automotive Manufacturing", detail: "Boeing defense aircraft in St. Louis and Ford/GM vehicle plants." },
+          { name: "Plant Science & Agriculture", detail: "Biotech research hubs plus cattle, soybeans, corn, and pork production." },
+          { name: "Financial Services & Healthcare", detail: "Brokerage, banking, hospital networks, and health IT in St. Louis and Kansas City." },
+          { name: "Freight Logistics & Tourism", detail: "Central rail, river barge, and highway crossroads plus Ozarks recreation." }
+        ]
+      },
+      {
+        code: "MT", name: "Montana", region: "West", subregion: "Mountain",
+        tagline: "Big Sky Country · Northern Rockies ranching, energy & parks",
+        capital: "Helena", population: 1137233,
+        cities: [
+          { name: "Billings", pop: 120864 },
+          { name: "Missoula", pop: 77757 },
+          { name: "Great Falls", pop: 60422 },
+          { name: "Bozeman", pop: 57305 }
+        ],
+        economy: [
+          { name: "Agriculture & Cattle Ranching", detail: "Vast wheat, barley, pulse crop plains and high-quality beef cattle ranches." },
+          { name: "Tourism & Outdoor Recreation", detail: "Glacier and Yellowstone National Parks, ski resorts, and fly-fishing." },
+          { name: "Energy & Mining", detail: "Hydroelectric and wind power, coal, oil refining in Billings, and palladium/copper." },
+          { name: "Photonics, Tech & Healthcare", detail: "Fast-growing Bozeman optics/software cluster and Billings regional medicine." }
+        ]
+      },
+      {
+        code: "NE", name: "Nebraska", region: "Midwest", subregion: "West North Central",
+        tagline: "Cornhusker State · Rail crossroads, beef & financial services",
+        capital: "Lincoln", population: 2005465,
+        cities: [
+          { name: "Omaha", pop: 483335 },
+          { name: "Lincoln", pop: 294757 },
+          { name: "Bellevue", pop: 63922 },
+          { name: "Grand Island", pop: 52622 }
+        ],
+        economy: [
+          { name: "Agriculture & Food Processing", detail: "Top-ranking U.S. beef, corn, ethanol, and irrigation-driven farming." },
+          { name: "Finance & Insurance", detail: "Berkshire Hathaway, Mutual of Omaha, and major fintech/payment processing." },
+          { name: "Rail & Freight Transportation", detail: "Union Pacific headquarters in Omaha and North Platte's massive rail yard." },
+          { name: "Healthcare & Data Centers", detail: "Academic medical centers plus low-cost power attracting hyperscale cloud campuses." }
+        ]
+      },
+      {
+        code: "NV", name: "Nevada", region: "West", subregion: "Mountain",
+        tagline: "Silver State · Hospitality, gold/lithium mining & clean tech",
+        capital: "Carson City", population: 3267467,
+        cities: [
+          { name: "Las Vegas", pop: 660929 },
+          { name: "Henderson", pop: 337305 },
+          { name: "North Las Vegas", pop: 284771 },
+          { name: "Reno", pop: 274915 }
+        ],
+        economy: [
+          { name: "Hospitality, Gaming & Conventions", detail: "Las Vegas and Reno global entertainment, sports, and trade show venues." },
+          { name: "Mining & Critical Minerals", detail: "Produces ~75% of U.S. gold alongside silver and major lithium deposits." },
+          { name: "Clean Tech & Battery Manufacturing", detail: "Tesla Gigafactory Nevada, battery recycling, and solar/geothermal energy." },
+          { name: "Logistics & Warehousing", detail: "Rapidly expanding western distribution centers serving California and the Mountain West." }
+        ]
+      },
+      {
+        code: "NH", name: "New Hampshire", region: "Northeast", subregion: "New England",
+        tagline: "Granite State · Precision tech, White Mountains & tax-friendly trade",
+        capital: "Concord", population: 1409032,
+        cities: [
+          { name: "Manchester", pop: 115474 },
+          { name: "Nashua", pop: 91124 },
+          { name: "Concord", pop: 44606 },
+          { name: "Dover", pop: 33572 }
+        ],
+        economy: [
+          { name: "High-Tech & Defense Electronics", detail: "Aerospace sensors, semiconductors, and optics in Nashua and Manchester." },
+          { name: "Healthcare & Biomedical Engineering", detail: "Dartmouth Health and regenerative medicine research clusters." },
+          { name: "Tourism & Four-Season Recreation", detail: "White Mountains hiking, fall foliage, ski resorts, and Lake Winnipesaukee." },
+          { name: "Retail Trade & Financial Services", detail: "Cross-border New England retail commerce, banking, and insurance." }
+        ]
+      },
+      {
+        code: "NJ", name: "New Jersey", region: "Northeast", subregion: "Middle Atlantic",
+        tagline: "Garden State · Pharma corridor, Atlantic ports & finance",
+        capital: "Trenton", population: 9500851,
+        cities: [
+          { name: "Newark", pop: 304960 },
+          { name: "Jersey City", pop: 291657 },
+          { name: "Paterson", pop: 156452 },
+          { name: "Elizabeth", pop: 135829 }
+        ],
+        economy: [
+          { name: "Pharmaceuticals & Life Sciences", detail: "Dense concentration of global drugmakers (Johnson & Johnson, Merck) and R&D labs." },
+          { name: "Ports, Shipping & Logistics", detail: "Port Newark-Elizabeth is the East Coast's busiest container terminal." },
+          { name: "Finance, Insurance & Telecom", detail: "Jersey City's Wall Street West financial district and major telecom networks." },
+          { name: "Shore Tourism & Specialty Agriculture", detail: "130 miles of Atlantic beaches plus blueberries, cranberries, and tomatoes." }
+        ]
+      },
+      {
+        code: "NM", name: "New Mexico", region: "West", subregion: "Mountain",
+        tagline: "Land of Enchantment · National labs, energy & Southwest heritage",
+        capital: "Santa Fe", population: 2130256,
+        cities: [
+          { name: "Albuquerque", pop: 560274 },
+          { name: "Las Cruces", pop: 114892 },
+          { name: "Rio Rancho", pop: 110660 },
+          { name: "Santa Fe", pop: 89167 }
+        ],
+        economy: [
+          { name: "Oil, Natural Gas & Renewables", detail: "Permian Basin (#2 U.S. oil producer) plus abundant wind and solar generation." },
+          { name: "National Labs & Aerospace", detail: "Los Alamos and Sandia National Laboratories, White Sands, and Spaceport America." },
+          { name: "Film, Arts & Cultural Tourism", detail: "Netflix and major studio hubs in Albuquerque plus Santa Fe art and Pueblo heritage." },
+          { name: "Agriculture & Livestock", detail: "Dairy, beef cattle, pecans, and world-famous Hatch green chile." }
+        ]
+      },
+      {
+        code: "NY", name: "New York", region: "Northeast", subregion: "Middle Atlantic",
+        tagline: "Empire State · Global finance, media, tech & upstate innovation",
+        capital: "Albany", population: 19867248,
+        cities: [
+          { name: "New York City", pop: 8258035 },
+          { name: "Buffalo", pop: 274678 },
+          { name: "Yonkers", pop: 207657 },
+          { name: "Rochester", pop: 207282 }
+        ],
+        economy: [
+          { name: "Global Finance & Banking", detail: "Wall Street, NYSE, Nasdaq, and international investment and insurance hubs." },
+          { name: "Media, Tech & Professional Services", detail: "Publishing, broadcasting, advertising, fashion, and Silicon Alley software." },
+          { name: "Healthcare & Higher Education", detail: "Major urban medical centers and top research universities statewide." },
+          { name: "Semiconductors, Tourism & Agriculture", detail: "Upstate chip/optics corridors, NYC/Niagara tourism, dairy, and Finger Lakes wine." }
+        ]
+      },
+      {
+        code: "NC", name: "North Carolina", region: "South", subregion: "South Atlantic",
+        tagline: "Tar Heel State · Banking, Research Triangle & advanced manufacturing",
+        capital: "Raleigh", population: 11046024,
+        cities: [
+          { name: "Charlotte", pop: 911311 },
+          { name: "Raleigh", pop: 482295 },
+          { name: "Greensboro", pop: 302296 },
+          { name: "Durham", pop: 296186 }
+        ],
+        economy: [
+          { name: "Banking & Financial Services", detail: "Charlotte is the second-largest U.S. banking headquarters hub (Bank of America, Truist)." },
+          { name: "Biotech, Software & Research", detail: "Research Triangle Park (Raleigh-Durham-Chapel Hill) drives life sciences and IT." },
+          { name: "Advanced Manufacturing & Aerospace", detail: "EV batteries, pharmaceuticals, aircraft engines, textiles, and furniture." },
+          { name: "Agriculture & Tourism", detail: "Leading producer of sweet potatoes, pork, poultry, plus Blue Ridge and Outer Banks travel." }
+        ]
+      },
+      {
+        code: "ND", name: "North Dakota", region: "Midwest", subregion: "West North Central",
+        tagline: "Peace Garden State · Bakken energy & Northern Plains agriculture",
+        capital: "Bismarck", population: 796568,
+        cities: [
+          { name: "Fargo", pop: 133188 },
+          { name: "Bismarck", pop: 75092 },
+          { name: "Grand Forks", pop: 58921 },
+          { name: "Minot", pop: 47373 }
+        ],
+        economy: [
+          { name: "Oil, Gas & Wind Energy", detail: "Bakken Formation (#3 U.S. oil producer) plus coal and growing wind generation." },
+          { name: "Agriculture & Grain Exports", detail: "Top U.S. producer of spring wheat, durum, honey, canola, flaxseed, and dry beans." },
+          { name: "Ag-Tech & Autonomous Systems", detail: "Precision farm machinery, software in Fargo, and UAS drone testing in Grand Forks." },
+          { name: "Healthcare & Higher Education", detail: "Regional hospital networks serving the Northern Plains and university research." }
+        ]
+      },
+      {
+        code: "OH", name: "Ohio", region: "Midwest", subregion: "East North Central",
+        tagline: "Buckeye State · Industrial heartland, healthcare & aerospace",
+        capital: "Columbus", population: 11883304,
+        cities: [
+          { name: "Columbus", pop: 913175 },
+          { name: "Cleveland", pop: 362656 },
+          { name: "Cincinnati", pop: 311097 },
+          { name: "Toledo", pop: 265304 }
+        ],
+        economy: [
+          { name: "Advanced Manufacturing & Autos", detail: "Vehicle assembly, EV batteries, jet engines, steel, polymers, and solar panels." },
+          { name: "Healthcare & Biosciences", detail: "Cleveland Clinic, Ohio State Wexner Medical Center, and Cincinnati Children's." },
+          { name: "Finance, Insurance & Consumer Brands", detail: "Headquarters of Procter & Gamble, Kroger, Progressive, and Nationwide." },
+          { name: "Logistics, Tech & Agriculture", detail: "Major Midwest data centers, freight corridors, plus soybeans, corn, and dairy." }
+        ]
+      },
+      {
+        code: "OK", name: "Oklahoma", region: "South", subregion: "West South Central",
+        tagline: "Sooner State · Energy crossroads, aviation & Native heritage",
+        capital: "Oklahoma City", population: 4095393,
+        cities: [
+          { name: "Oklahoma City", pop: 702767 },
+          { name: "Tulsa", pop: 411894 },
+          { name: "Norman", pop: 130046 },
+          { name: "Broken Arrow", pop: 119194 }
+        ],
+        economy: [
+          { name: "Oil, Natural Gas & Wind Power", detail: "Cushing crude oil hub, natural gas production, and top-tier wind electricity." },
+          { name: "Aviation & Aerospace Maintenance", detail: "Tinker Air Force Base, American Airlines maintenance base in Tulsa, and drone tech." },
+          { name: "Agriculture & Ranching", detail: "Major beef cattle, winter wheat, pork, and pecan production." },
+          { name: "Healthcare, Biotech & Logistics", detail: "Medical research in OKC, tribal enterprises, and central U.S. interstate freight." }
+        ]
+      },
+      {
+        code: "OR", name: "Oregon", region: "West", subregion: "Pacific",
+        tagline: "Beaver State · Silicon Forest chips, sportswear & timber",
+        capital: "Salem", population: 4272371,
+        cities: [
+          { name: "Portland", pop: 630498 },
+          { name: "Eugene", pop: 177899 },
+          { name: "Salem", pop: 177432 },
+          { name: "Gresham", pop: 111621 }
+        ],
+        economy: [
+          { name: "Semiconductors & Electronics", detail: "'Silicon Forest' near Portland led by Intel R&D and wafer manufacturing." },
+          { name: "Athletic Apparel & Footwear Design", detail: "Global headquarters of Nike, Columbia Sportswear, and Adidas North America." },
+          { name: "Forestry & Wood Products", detail: "Nation's #1 producer of softwood lumber, plywood, and mass timber." },
+          { name: "Specialty Agriculture & Wine", detail: "Willamette Valley Pinot Noir, hazelnuts, grass seed, berries, and nursery crops." }
+        ]
+      },
+      {
+        code: "PA", name: "Pennsylvania", region: "Northeast", subregion: "Middle Atlantic",
+        tagline: "Keystone State · Medicine, energy, robotics & historic heritage",
+        capital: "Harrisburg", population: 13078751,
+        cities: [
+          { name: "Philadelphia", pop: 1550542 },
+          { name: "Pittsburgh", pop: 303255 },
+          { name: "Allentown", pop: 124880 },
+          { name: "Reading", pop: 94903 }
+        ],
+        economy: [
+          { name: "Healthcare & Life Sciences", detail: "Penn Medicine, UPMC, cell/gene therapy, and major pharmaceutical hubs." },
+          { name: "Energy & Natural Gas", detail: "Marcellus Shale (#2 U.S. natural gas producer) and nuclear power generation." },
+          { name: "Robotics, AI & Manufacturing", detail: "Pittsburgh autonomous robotics/AI, specialty metals, and Lehigh Valley food/goods." },
+          { name: "Finance, Logistics & Agriculture", detail: "Asset management (Vanguard), East Coast distribution hubs, dairy, and mushrooms." }
+        ]
+      },
+      {
+        code: "RI", name: "Rhode Island", region: "Northeast", subregion: "New England",
+        tagline: "Ocean State · Smallest U.S. state by area, big maritime roots",
+        capital: "Providence", population: 1112308,
+        cities: [
+          { name: "Providence", pop: 190792 },
+          { name: "Cranston", pop: 82914 },
+          { name: "Warwick", pop: 82786 },
+          { name: "Pawtucket", pop: 75473 }
+        ],
+        economy: [
+          { name: "Healthcare & Higher Education", detail: "Major hospital networks, Brown University, RISD, and CVS Health headquarters." },
+          { name: "Marine Defense & Blue Economy", detail: "Submarine component fabrication (Quonset), naval undersea warfare, and offshore wind." },
+          { name: "Financial Services & Insurance", detail: "Regional banking, commercial insurance, and corporate headquarters." },
+          { name: "Coastal Tourism & Hospitality", detail: "Newport mansions, sailing regattas, Block Island, and culinary scenes." }
+        ]
+      },
+      {
+        code: "SC", name: "South Carolina", region: "South", subregion: "South Atlantic",
+        tagline: "Palmetto State · Auto/aerospace exports & historic coastal charm",
+        capital: "Columbia", population: 5478831,
+        cities: [
+          { name: "Charleston", pop: 155369 },
+          { name: "Columbia", pop: 142416 },
+          { name: "North Charleston", pop: 121469 },
+          { name: "Mount Pleasant", pop: 95232 }
+        ],
+        economy: [
+          { name: "Automotive & Tire Manufacturing", detail: "BMW's largest global plant (Spartanburg), Volvo, Michelin, and EV supply chains." },
+          { name: "Aerospace & Port Trade", detail: "Boeing 787 Dreamliner assembly in North Charleston and Port of Charleston." },
+          { name: "Tourism & Hospitality", detail: "Historic Charleston, Hilton Head Island, and Myrtle Beach coastal resorts." },
+          { name: "Agribusiness & Forestry", detail: "Timber, paper mills, poultry, soybeans, and famous South Carolina peaches." }
+        ]
+      },
+      {
+        code: "SD", name: "South Dakota", region: "Midwest", subregion: "West North Central",
+        tagline: "Mount Rushmore State · Plains farming, banking & Badlands",
+        capital: "Pierre", population: 924669,
+        cities: [
+          { name: "Sioux Falls", pop: 206410 },
+          { name: "Rapid City", pop: 79894 },
+          { name: "Aberdeen", pop: 28091 },
+          { name: "Brookings", pop: 24251 }
+        ],
+        economy: [
+          { name: "Financial Services & Banking", detail: "Sioux Falls hosts major national credit card, banking, and trust operations." },
+          { name: "Agriculture & Biofuels", detail: "Leading producer of corn, soybeans, wheat, sunflowers, beef cattle, and ethanol." },
+          { name: "Healthcare Services", detail: "Sanford Health and Avera Health serve a wide multi-state Northern Plains region." },
+          { name: "Tourism & Light Manufacturing", detail: "Mount Rushmore, Black Hills, Badlands National Park, and precision equipment." }
+        ]
+      },
+      {
+        code: "TN", name: "Tennessee", region: "South", subregion: "East South Central",
+        tagline: "Volunteer State · Healthcare capital, music & freight hub",
+        capital: "Nashville", population: 7227750,
+        cities: [
+          { name: "Nashville", pop: 687788 },
+          { name: "Memphis", pop: 618639 },
+          { name: "Knoxville", pop: 198162 },
+          { name: "Chattanooga", pop: 187030 }
+        ],
+        economy: [
+          { name: "Healthcare Management & Medicine", detail: "Nashville leads the U.S. in hospital management (HCA) and health services." },
+          { name: "Automotive & EV Manufacturing", detail: "Nissan, GM, Volkswagen, Ford BlueOval City, and battery plants statewide." },
+          { name: "Logistics & Global Freight", detail: "FedEx global superhub in Memphis plus major rail, river, and interstate links." },
+          { name: "Music, Tourism & Energy Research", detail: "Nashville/Memphis music heritage, Great Smoky Mountains, and Oak Ridge National Lab." }
+        ]
+      },
+      {
+        code: "TX", name: "Texas", region: "South", subregion: "West South Central",
+        tagline: "Lone Star State · Energy, aerospace, tech & trade powerhouse",
+        capital: "Austin", population: 31290831,
+        cities: [
+          { name: "Houston", pop: 2314157 },
+          { name: "San Antonio", pop: 1495295 },
+          { name: "Dallas", pop: 1302868 },
+          { name: "Austin", pop: 979882 }
+        ],
+        economy: [
+          { name: "Energy (Oil, Gas & Renewables)", detail: "#1 U.S. producer of crude oil, natural gas, and wind power, plus rapid solar growth." },
+          { name: "Technology & Semiconductors", detail: "Austin 'Silicon Hills' and Dallas-Fort Worth software, chips, and telecom." },
+          { name: "Aerospace, Defense & Healthcare", detail: "NASA Johnson Space Center, SpaceX Starbase, Lockheed Martin, and Texas Medical Center." },
+          { name: "International Trade & Agriculture", detail: "Largest U.S. exporting state via Gulf ports and border crossings, plus #1 in cattle and cotton." }
+        ]
+      },
+      {
+        code: "UT", name: "Utah", region: "West", subregion: "Mountain",
+        tagline: "Beehive State · Silicon Slopes tech, parks & mountain finance",
+        capital: "Salt Lake City", population: 3503613,
+        cities: [
+          { name: "Salt Lake City", pop: 209593 },
+          { name: "West Valley City", pop: 134470 },
+          { name: "West Jordan", pop: 114908 },
+          { name: "Provo", pop: 113343 }
+        ],
+        economy: [
+          { name: "Software & Cloud Technology", detail: "'Silicon Slopes' between Salt Lake City and Provo drives SaaS and cybersecurity." },
+          { name: "Financial Services & Banking", detail: "Major industrial banking hub and regional offices for global investment firms." },
+          { name: "Aerospace, Defense & Life Sciences", detail: "Rocket propulsion, Hill Air Force Base, and medical device manufacturing." },
+          { name: "Tourism & Mining", detail: "Five national parks ('Mighty 5'), Wasatch ski resorts, and Bingham Canyon copper." }
+        ]
+      },
+      {
+        code: "VT", name: "Vermont", region: "Northeast", subregion: "New England",
+        tagline: "Green Mountain State · Maple syrup, dairy & craft innovation",
+        capital: "Montpelier", population: 648493,
+        cities: [
+          { name: "Burlington", pop: 44528 },
+          { name: "South Burlington", pop: 21043 },
+          { name: "Rutland", pop: 15747 },
+          { name: "Essex Junction", pop: 10761 }
+        ],
+        economy: [
+          { name: "Tourism & Four-Season Recreation", detail: "Green Mountain ski resorts, autumn foliage, hiking, and farm-to-table inns." },
+          { name: "Agriculture & Specialty Food", detail: "Nation's #1 maple syrup producer plus artisan cheese, dairy, and craft beverages." },
+          { name: "Precision Tech & Semiconductors", detail: "Chip fabrication in Essex Junction, aerospace components, and clean energy tech." },
+          { name: "Healthcare & Higher Education", detail: "University of Vermont Medical Center and liberal arts colleges statewide." }
+        ]
+      },
+      {
+        code: "VA", name: "Virginia", region: "South", subregion: "South Atlantic",
+        tagline: "Old Dominion · Cloud data capital, defense & Atlantic ports",
+        capital: "Richmond", population: 8811195,
+        cities: [
+          { name: "Virginia Beach", pop: 453649 },
+          { name: "Chesapeake", pop: 253886 },
+          { name: "Norfolk", pop: 230930 },
+          { name: "Richmond", pop: 229247 }
+        ],
+        economy: [
+          { name: "Cloud Infrastructure & Tech", detail: "Northern Virginia ('Data Center Alley') routes a massive share of global internet traffic." },
+          { name: "Defense, Shipbuilding & Intelligence", detail: "Pentagon, Naval Station Norfolk, Newport News Shipbuilding, and defense firms." },
+          { name: "Finance, Corporate HQs & Ports", detail: "Capital One, Fortune 500 offices in Tysons/Richmond, and Port of Virginia." },
+          { name: "Agriculture, Wine & Historic Tourism", detail: "Poultry, timber, Virginia wineries, Shenandoah Valley, and Colonial Williamsburg." }
+        ]
+      },
+      {
+        code: "WA", name: "Washington", region: "West", subregion: "Pacific",
+        tagline: "Evergreen State · Cloud computing, commercial aviation & Pacific trade",
+        capital: "Olympia", population: 7958180,
+        cities: [
+          { name: "Seattle", pop: 755078 },
+          { name: "Spokane", pop: 229447 },
+          { name: "Tacoma", pop: 222906 },
+          { name: "Vancouver", pop: 196442 }
+        ],
+        economy: [
+          { name: "Cloud Computing & Software", detail: "Global headquarters of Microsoft and Amazon plus AI, gaming, and biotech." },
+          { name: "Aerospace & Space Systems", detail: "Boeing commercial airliner assembly, Blue Origin, and deep aerospace supply chains." },
+          { name: "Agriculture & Wine", detail: "#1 U.S. producer of apples, hops, and sweet cherries, plus Columbia Valley wines." },
+          { name: "Maritime Trade & Clean Hydropower", detail: "Ports of Seattle and Tacoma plus abundant Columbia River hydroelectricity." }
+        ]
+      },
+      {
+        code: "WV", name: "West Virginia", region: "South", subregion: "South Atlantic",
+        tagline: "Mountain State · Appalachian energy, chemicals & outdoor adventure",
+        capital: "Charleston", population: 1769979,
+        cities: [
+          { name: "Charleston", pop: 46687 },
+          { name: "Huntington", pop: 45451 },
+          { name: "Morgantown", pop: 30429 },
+          { name: "Parkersburg", pop: 29087 }
+        ],
+        economy: [
+          { name: "Energy (Natural Gas & Coal)", detail: "Top-5 U.S. natural gas and #2 coal producer powering East Coast electricity and steel." },
+          { name: "Chemicals, Polymers & Manufacturing", detail: "Kanawha Valley chemical corridor, auto engines (Toyota), and aerospace parts." },
+          { name: "Healthcare & Federal Services", detail: "WVU Medicine, Marshall Health, and federal facilities like FBI CJIS in Clarksburg." },
+          { name: "Outdoor Recreation & Forestry", detail: "New River Gorge National Park, whitewater rafting, skiing, and hardwood timber." }
+        ]
+      },
+      {
+        code: "WI", name: "Wisconsin", region: "Midwest", subregion: "East North Central",
+        tagline: "Badger State · America's Dairyland & precision manufacturing",
+        capital: "Madison", population: 5960975,
+        cities: [
+          { name: "Milwaukee", pop: 561385 },
+          { name: "Madison", pop: 280305 },
+          { name: "Green Bay", pop: 105744 },
+          { name: "Kenosha", pop: 99144 }
+        ],
+        economy: [
+          { name: "Manufacturing & Machinery", detail: "Industrial engines, automation, power equipment, paper products, and shipbuilding." },
+          { name: "Dairy & Specialty Agriculture", detail: "Nation's #1 cheese and cranberry producer, plus milk, ginseng, and craft beer." },
+          { name: "Healthcare IT & Biotech", detail: "Epic Systems electronic health records near Madison and biomedical diagnostics." },
+          { name: "Tourism & Great Lakes Recreation", detail: "Door County, Wisconsin Dells, Northwoods lakes, and sports hospitality." }
+        ]
+      },
+      {
+        code: "WY", name: "Wyoming", region: "West", subregion: "Mountain",
+        tagline: "Equality State · Energy exports, Yellowstone & wide-open plains",
+        capital: "Cheyenne", population: 587618,
+        cities: [
+          { name: "Cheyenne", pop: 65168 },
+          { name: "Casper", pop: 58720 },
+          { name: "Gillette", pop: 33496 },
+          { name: "Laramie", pop: 32104 }
+        ],
+        economy: [
+          { name: "Energy & Mineral Extraction", detail: "#1 U.S. coal and trona (soda ash) producer plus major oil, natural gas, and uranium." },
+          { name: "Wind Energy & Clean Infrastructure", detail: "High-capacity Great Plains wind farms exporting power across the Western grid." },
+          { name: "Tourism & National Parks", detail: "Yellowstone and Grand Teton National Parks, Jackson Hole, and heritage rodeos." },
+          { name: "Cattle Ranching & Agriculture", detail: "High-plains beef cattle, sheep ranching, hay, barley, and sugar beets." }
+        ]
+      }
+    ];
+
+    // Land area (U.S. Census Bureau, sq mi), statehood year, and admission order (1..50)
+    const STATE_GEO_HISTORY = {
+      AL: [50645, 1819, 22], AK: [570641, 1959, 49], AZ: [113594, 1912, 48], AR: [52035, 1836, 25],
+      CA: [155779, 1850, 31], CO: [103642, 1876, 38], CT: [4842, 1788, 5],   DE: [1949, 1787, 1],
+      FL: [53625, 1845, 27],  GA: [57513, 1788, 4],   HI: [6423, 1959, 50],  ID: [82643, 1890, 43],
+      IL: [55519, 1818, 21],  IN: [35826, 1816, 19],  IA: [55857, 1846, 29], KS: [81759, 1861, 34],
+      KY: [39486, 1792, 15],  LA: [43204, 1812, 18],  ME: [30843, 1820, 23], MD: [9707, 1788, 7],
+      MA: [7800, 1788, 6],    MI: [56539, 1837, 26],  MN: [79627, 1858, 32], MS: [46923, 1817, 20],
+      MO: [68742, 1821, 24],  MT: [145546, 1889, 41], NE: [76824, 1867, 37], NV: [109781, 1864, 36],
+      NH: [8953, 1788, 9],    NJ: [7354, 1787, 3],    NM: [121298, 1912, 47], NY: [47126, 1788, 11],
+      NC: [48618, 1789, 12],  ND: [69001, 1889, 39],  OH: [40861, 1803, 17], OK: [68595, 1907, 46],
+      OR: [95988, 1859, 33],  PA: [44743, 1787, 2],   RI: [1034, 1790, 13],  SC: [30061, 1788, 8],
+      SD: [75811, 1889, 40],  TN: [41235, 1796, 16],  TX: [261232, 1845, 28], UT: [82170, 1896, 45],
+      VT: [9217, 1791, 14],   VA: [39490, 1788, 10],  WA: [66456, 1889, 42], WV: [24038, 1863, 35],
+      WI: [54158, 1848, 30],  WY: [97093, 1890, 44]
+    };
+
+    // Merge land area + statehood metadata, compute exact 1..50 ranks and lookup
+    const BY_CODE = {};
+    STATES_DATA.forEach(st => {
+      const [landArea, statehoodYear, admissionOrder] = STATE_GEO_HISTORY[st.code];
+      st.landArea = landArea;
+      st.statehoodYear = statehoodYear;
+      st.admissionOrder = admissionOrder;
+      BY_CODE[st.code] = st;
+    });
+    const SORTED_ALPHA = [...STATES_DATA].sort((a, b) => a.name.localeCompare(b.name));
+    [...STATES_DATA]
+      .sort((a, b) => b.population - a.population)
+      .forEach((st, idx) => { st.popRank = idx + 1; });
+    [...STATES_DATA]
+      .sort((a, b) => b.landArea - a.landArea)
+      .forEach((st, idx) => { st.areaRank = idx + 1; });
+
+    function ordinal(n) {
+      const mod100 = n % 100;
+      if (mod100 >= 11 && mod100 <= 13) return `${n}th`;
+      const mod10 = n % 10;
+      if (mod10 === 1) return `${n}st`;
+      if (mod10 === 2) return `${n}nd`;
+      if (mod10 === 3) return `${n}rd`;
+      return `${n}th`;
+    }
+
+    // =========================================================================
+    // 3. Application State
+    // =========================================================================
+    const SVG_NS = "http://www.w3.org/2000/svg";
+    const MAP_W = 1030;
+    const MAP_H = 615;
+    const MIN_ZOOM = 1;
+    const MAX_ZOOM = 5;
+
+    const appState = {
+      selectedCode: null,
+      hoveredCode: null,
+      activeRegion: "all",
+      explored: new Set(),
+      mode: "explore", // "explore" | "quiz"
+      quizTarget: null,
+      quizPromptType: "name", // "name" | "capital"
+      quizAnswered: false,
+      quizWrongCode: null,
+      quizScore: 0,
+      quizTotal: 0,
+      quizStreak: 0,
+      hideLabelsInQuiz: false,
+      // Pan & zoom transform
+      scale: 1,
+      tx: 0,
+      ty: 0
+    };
+
+    // DOM References
+    const mapViewport = document.getElementById("map-viewport");
+    const svgEl = document.getElementById("us-map");
+    const viewportGroup = document.getElementById("map-viewport-group");
+    const statesLayer = document.getElementById("states-layer");
+    const labelsLayer = document.getElementById("labels-layer");
+    const calloutsLayer = document.getElementById("callouts-layer");
+    const tooltipEl = document.getElementById("map-tooltip");
+    const tooltipTitle = document.getElementById("tooltip-title");
+    const tooltipSub = document.getElementById("tooltip-sub");
+    const zoomReadout = document.getElementById("zoom-readout");
+    const zoomInBtn = document.getElementById("zoom-in");
+    const zoomOutBtn = document.getElementById("zoom-out");
+    const zoomResetBtn = document.getElementById("zoom-reset");
+    const exploredBadge = document.getElementById("explored-badge");
+
+    const emptyCard = document.getElementById("empty-card");
+    const detailCard = document.getElementById("state-detail-card");
+    const cardCode = document.getElementById("card-code");
+    const cardName = document.getElementById("card-name");
+    const cardRegionDot = document.getElementById("card-region-dot");
+    const cardRegionText = document.getElementById("card-region-text");
+    const cardTagline = document.getElementById("card-tagline");
+    const cardCapital = document.getElementById("card-capital");
+    const cardPopulation = document.getElementById("card-population");
+    const cardPopRank = document.getElementById("card-pop-rank");
+    const cardArea = document.getElementById("card-area");
+    const cardAreaRank = document.getElementById("card-area-rank");
+    const cardStatehood = document.getElementById("card-statehood");
+    const cardAdmission = document.getElementById("card-admission");
+    const cardCities = document.getElementById("card-cities");
+    const cardEconomy = document.getElementById("card-economy");
+
+    const searchInput = document.getElementById("state-search");
+    const searchResults = document.getElementById("search-results");
+
+    const modeExploreBtn = document.getElementById("mode-explore");
+    const modeQuizBtn = document.getElementById("mode-quiz");
+    const quizBanner = document.getElementById("quiz-banner");
+    const quizPrompt = document.getElementById("quiz-prompt");
+    const quizStats = document.getElementById("quiz-stats");
+    const quizFeedback = document.getElementById("quiz-feedback");
+    const quizNextBtn = document.getElementById("quiz-next");
+    const quizToggleLabelsBtn = document.getElementById("quiz-toggle-labels");
+
+    const statePathEls = {};
+    const stateLabelEls = {};
+    const calloutEls = {};
+
+    const numFmt = new Intl.NumberFormat("en-US");
+
+    // =========================================================================
+    // 4. Build Interactive SVG Map
+    // =========================================================================
+    function createSvgEl(tag, attrs = {}) {
+      const el = document.createElementNS(SVG_NS, tag);
+      for (const [k, v] of Object.entries(attrs)) {
+        el.setAttribute(k, String(v));
+      }
+      return el;
+    }
+
+    function buildMap() {
+      // 1) State polygons
+      for (const st of STATES_DATA) {
+        const d = STATE_PATHS[st.code];
+        const path = createSvgEl("path", {
+          d,
+          id: `state-${st.code}`,
+          class: "state-shape",
+          "data-code": st.code,
+          "data-region": st.region,
+          tabindex: "0",
+          role: "button",
+          "aria-label": `${st.name} (${st.code})`
+        });
+
+        path.addEventListener("mouseenter", (e) => handleHover(st.code, e));
+        path.addEventListener("mousemove", (e) => positionTooltip(e));
+        path.addEventListener("mouseleave", () => handleHover(null));
+        path.addEventListener("click", (e) => {
+          if (dragMoved) return;
+          e.stopPropagation();
+          handleStateClick(st.code);
+        });
+        path.addEventListener("keydown", (e) => {
+          if (e.key === "Enter" || e.key === " ") {
+            e.preventDefault();
+            handleStateClick(st.code);
+          }
+        });
+
+        statesLayer.appendChild(path);
+        statePathEls[st.code] = path;
+      }
+
+      // 2) Direct 2-letter labels on states
+      for (const [code, [x, y]] of Object.entries(LABEL_POS)) {
+        const text = createSvgEl("text", {
+          x,
+          y,
+          class: "state-label",
+          "data-code": code,
+          "font-size": "13"
+        });
+        text.textContent = code;
+        labelsLayer.appendChild(text);
+        stateLabelEls[code] = text;
+      }
+
+      // 3) Clickable callout badges with leader lines for compact East Coast states + HI
+      for (const [code, cfg] of Object.entries(CALLOUTS)) {
+        const st = BY_CODE[code];
+        const g = createSvgEl("g", {
+          class: "callout-group",
+          "data-code": code,
+          "data-region": st.region,
+          tabindex: "0",
+          role: "button",
+          "aria-label": `${st.name} (${code})`
+        });
+
+        const pillW = 34;
+        const pillH = 22;
+        const [ax, ay] = cfg.anchor;
+        const [bx, by] = cfg.box;
+
+        // Compute clean edge connection point on the callout pill
+        let lx = bx;
+        let ly = by;
+        if (bx > ax + 24) {
+          lx = bx - pillW / 2;
+        } else if (by < ay - 16) {
+          ly = by + pillH / 2;
+        } else if (by > ay + 16) {
+          ly = by - pillH / 2;
+        }
+
+        const line = createSvgEl("line", {
+          x1: ax,
+          y1: ay,
+          x2: lx,
+          y2: ly,
+          class: "callout-line"
+        });
+
+        const rect = createSvgEl("rect", {
+          x: bx - pillW / 2,
+          y: by - pillH / 2,
+          width: pillW,
+          height: pillH,
+          rx: 5,
+          class: "callout-pill"
+        });
+
+        const text = createSvgEl("text", {
+          x: bx,
+          y: by + 0.5,
+          class: "callout-text",
+          "font-size": "12.5"
+        });
+        text.textContent = code;
+
+        g.appendChild(line);
+        g.appendChild(rect);
+        g.appendChild(text);
+
+        g.addEventListener("mouseenter", (e) => handleHover(code, e));
+        g.addEventListener("mousemove", (e) => positionTooltip(e));
+        g.addEventListener("mouseleave", () => handleHover(null));
+        g.addEventListener("click", (e) => {
+          if (dragMoved) return;
+          e.stopPropagation();
+          handleStateClick(code);
+        });
+        g.addEventListener("keydown", (e) => {
+          if (e.key === "Enter" || e.key === " ") {
+            e.preventDefault();
+            handleStateClick(code);
+          }
+        });
+
+        calloutsLayer.appendChild(g);
+        calloutEls[code] = g;
+      }
+    }
+
+    // =========================================================================
+    // 5. Visual State Synchronization (selection, hover, region filter, quiz)
+    // =========================================================================
+    function syncMapVisuals() {
+      const hideLabels = appState.mode === "quiz" && appState.hideLabelsInQuiz;
+
+      for (const st of STATES_DATA) {
+        const c = st.code;
+        const path = statePathEls[c];
+        const label = stateLabelEls[c];
+        const callout = calloutEls[c];
+
+        const isSelected = appState.selectedCode === c;
+        const isHovered = appState.hoveredCode === c;
+        const isExplored = appState.explored.has(c);
+        const isDimmed = appState.activeRegion !== "all" && st.region !== appState.activeRegion;
+        const isQuizCorrect = appState.mode === "quiz" && appState.quizAnswered && appState.quizTarget && appState.quizTarget.code === c;
+        const isQuizWrong = appState.mode === "quiz" && appState.quizWrongCode === c;
+
+        path.classList.toggle("is-selected", isSelected && !isQuizCorrect && !isQuizWrong);
+        path.classList.toggle("is-hovered", isHovered);
+        path.classList.toggle("is-explored", isExplored && appState.mode === "explore");
+        path.classList.toggle("is-dimmed", isDimmed);
+        path.classList.toggle("is-quiz-correct", isQuizCorrect);
+        path.classList.toggle("is-quiz-wrong", isQuizWrong);
+
+        if (label) {
+          label.classList.toggle("is-selected", isSelected);
+          label.classList.toggle("is-dimmed", isDimmed);
+          label.classList.toggle("is-quiz-correct", isQuizCorrect);
+          label.classList.toggle("is-quiz-wrong", isQuizWrong);
+          label.style.opacity = hideLabels && !isQuizCorrect && !isQuizWrong ? "0" : "";
+        }
+
+        if (callout) {
+          callout.classList.toggle("is-selected", isSelected && !isQuizCorrect && !isQuizWrong);
+          callout.classList.toggle("is-hovered", isHovered);
+          callout.classList.toggle("is-explored", isExplored && appState.mode === "explore");
+          callout.classList.toggle("is-dimmed", isDimmed);
+          callout.classList.toggle("is-quiz-correct", isQuizCorrect);
+          callout.classList.toggle("is-quiz-wrong", isQuizWrong);
+          const txt = callout.querySelector(".callout-text");
+          if (txt) {
+            txt.textContent = hideLabels && !isQuizCorrect && !isQuizWrong ? "··" : c;
+          }
+        }
+      }
+
+      exploredBadge.textContent = `${appState.explored.size} / 50 explored`;
+    }
+
+    function handleHover(code, event) {
+      appState.hoveredCode = code;
+      syncMapVisuals();
+
+      if (!code) {
+        tooltipEl.classList.add("hidden");
+        return;
+      }
+
+      // In quiz mode with hidden labels, don't spoil state identity before answering
+      if (appState.mode === "quiz" && !appState.quizAnswered && appState.hideLabelsInQuiz) {
+        tooltipEl.classList.add("hidden");
+        return;
+      }
+
+      const st = BY_CODE[code];
+      tooltipTitle.textContent = `${st.code} · ${st.name}`;
+      tooltipSub.textContent = appState.mode === "quiz" && !appState.quizAnswered
+        ? `${st.region} region · Click to answer`
+        : `Capital: ${st.capital} · Pop: ${numFmt.format(st.population)}`;
+
+      tooltipEl.classList.remove("hidden");
+      if (event) positionTooltip(event);
+    }
+
+    function positionTooltip(event) {
+      const rect = mapViewport.getBoundingClientRect();
+      const x = event.clientX - rect.left;
+      const y = event.clientY - rect.top;
+      const tipW = tooltipEl.offsetWidth || 180;
+      const tipH = tooltipEl.offsetHeight || 48;
+
+      let left = x + 14;
+      let top = y - tipH - 10;
+      if (left + tipW > rect.width - 8) left = x - tipW - 14;
+      if (left < 8) left = 8;
+      if (top < 8) top = y + 16;
+
+      tooltipEl.style.left = `${left}px`;
+      tooltipEl.style.top = `${top}px`;
+    }
+
+    // =========================================================================
+    // 6. State Card Rendering
+    // =========================================================================
+    const REGION_DOT_CLASS = {
+      West: "region-dot-west",
+      Midwest: "region-dot-midwest",
+      South: "region-dot-south",
+      Northeast: "region-dot-northeast"
+    };
+
+    function selectState(code, options = {}) {
+      const st = BY_CODE[code];
+      if (!st) return;
+
+      appState.selectedCode = code;
+      appState.explored.add(code);
+
+      // Update Card UI
+      emptyCard.classList.add("hidden");
+      detailCard.classList.remove("hidden");
+      detailCard.classList.remove("card-enter");
+      void detailCard.offsetWidth;
+      detailCard.classList.add("card-enter");
+
+      cardCode.textContent = st.code;
+      cardName.textContent = st.name;
+      cardRegionDot.className = `w-2 h-2 rounded-full ${REGION_DOT_CLASS[st.region]}`;
+      cardRegionText.textContent = `${st.region} · ${st.subregion}`;
+      cardTagline.textContent = st.tagline;
+      cardCapital.textContent = st.capital;
+      cardPopulation.textContent = numFmt.format(st.population);
+      cardPopRank.textContent = `#${st.popRank} in U.S.`;
+      cardArea.textContent = `${numFmt.format(st.landArea)} sq mi`;
+      cardAreaRank.textContent = `#${st.areaRank} in U.S.`;
+      cardStatehood.textContent = String(st.statehoodYear);
+      cardAdmission.textContent = `${ordinal(st.admissionOrder)} state`;
+
+      // Render 4 Largest Cities with proportional bars
+      const maxCityPop = Math.max(...st.cities.map(c => c.pop));
+      cardCities.innerHTML = st.cities.map((city, idx) => {
+        const pct = Math.max(8, Math.round((city.pop / maxCityPop) * 100));
+        const isCapital = city.name.toLowerCase() === st.capital.toLowerCase();
+        return `
+          <li class="space-y-1">
+            <div class="flex items-center justify-between gap-2 text-xs">
+              <div class="flex items-center gap-2 min-w-0">
+                <span class="w-4 text-[var(--muted-foreground)] font-mono tabular-nums">${idx + 1}.</span>
+                <span class="font-medium text-[var(--foreground)] truncate">${city.name}</span>
+                ${isCapital ? `<span class="px-1.5 py-0.5 rounded text-xs font-medium bg-[var(--secondary)] text-[var(--primary)] shrink-0">Capital</span>` : ""}
+              </div>
+              <span class="font-mono tabular-nums text-[var(--foreground)] shrink-0">${numFmt.format(city.pop)}</span>
+            </div>
+            <div class="h-1.5 w-full rounded-full bg-[var(--secondary)] overflow-hidden">
+              <div class="h-full rounded-full city-bar-fill" style="width: ${pct}%"></div>
+            </div>
+          </li>
+        `;
+      }).join("");
+
+      // Render Top 4 Economic Activities
+      cardEconomy.innerHTML = st.economy.map((item, idx) => `
+        <li class="flex items-start gap-2.5">
+          <span class="w-5 h-5 rounded-md bg-[var(--secondary)] text-[var(--secondary-foreground)] border border-[var(--border)] flex items-center justify-center text-xs font-semibold tabular-nums shrink-0 mt-0.5">
+            ${idx + 1}
+          </span>
+          <div class="min-w-0">
+            <div class="text-xs font-semibold text-[var(--foreground)]">${item.name}</div>
+            <p class="text-xs text-[var(--muted-foreground)] mt-0.5 leading-relaxed">${item.detail}</p>
+          </div>
+        </li>
+      `).join("");
+
+      if (options.zoomTo) {
+        zoomToState(code);
+      }
+
+      syncMapVisuals();
+    }
+
+    function handleStateClick(code) {
+      if (appState.mode === "quiz") {
+        handleQuizGuess(code);
+      } else {
+        selectState(code);
+      }
+    }
+
+    // =========================================================================
+    // 7. Quiz Mode Logic
+    // =========================================================================
+    function pickNextQuizQuestion() {
+      const pool = appState.activeRegion === "all"
+        ? STATES_DATA
+        : STATES_DATA.filter(s => s.region === appState.activeRegion);
+      const candidates = pool.length > 1 && appState.quizTarget
+        ? pool.filter(s => s.code !== appState.quizTarget.code)
+        : pool;
+
+      const target = candidates[Math.floor(Math.random() * candidates.length)];
+      appState.quizTarget = target;
+      appState.quizPromptType = Math.random() < 0.65 ? "name" : "capital";
+      appState.quizAnswered = false;
+      appState.quizWrongCode = null;
+
+      quizFeedback.textContent = "";
+      quizFeedback.className = "text-xs font-medium";
+      quizNextBtn.textContent = "Skip";
+
+      if (appState.quizPromptType === "name") {
+        quizPrompt.textContent = `Locate ${target.name} on the map`;
+      } else {
+        quizPrompt.textContent = `Which state has ${target.capital} as its capital city?`;
+      }
+
+      updateQuizStats();
+      syncMapVisuals();
+    }
+
+    function handleQuizGuess(code) {
+      if (!appState.quizTarget) return;
+      if (appState.quizAnswered) {
+        selectState(code);
+        return;
+      }
+
+      const target = appState.quizTarget;
+      appState.quizTotal += 1;
+      appState.quizAnswered = true;
+
+      if (code === target.code) {
+        appState.quizScore += 1;
+        appState.quizStreak += 1;
+        appState.quizWrongCode = null;
+        quizFeedback.textContent = `Correct! That's ${target.name} (${target.code}).`;
+        quizFeedback.className = "text-xs font-semibold text-[var(--success)]";
+      } else {
+        appState.quizStreak = 0;
+        appState.quizWrongCode = code;
+        const clicked = BY_CODE[code];
+        quizFeedback.textContent = `Not quite — you clicked ${clicked.name}. Target was ${target.name} (${target.code}).`;
+        quizFeedback.className = "text-xs font-semibold text-[var(--error)]";
+      }
+
+      quizNextBtn.textContent = "Next Question";
+      updateQuizStats();
+      // Reveal the target state's info card below to reinforce learning
+      selectState(target.code);
+    }
+
+    function updateQuizStats() {
+      quizStats.textContent = `Score: ${appState.quizScore} / ${appState.quizTotal} · Streak: ${appState.quizStreak}`;
+    }
+
+    function setMode(mode) {
+      appState.mode = mode;
+      const isQuiz = mode === "quiz";
+
+      modeExploreBtn.setAttribute("aria-selected", String(!isQuiz));
+      modeQuizBtn.setAttribute("aria-selected", String(isQuiz));
+
+      modeExploreBtn.className = !isQuiz
+        ? "px-2.5 py-1 rounded-md text-xs font-medium transition-colors bg-[var(--card)] text-[var(--foreground)] shadow-sm"
+        : "px-2.5 py-1 rounded-md text-xs font-medium transition-colors text-[var(--muted-foreground)] hover:text-[var(--foreground)]";
+
+      modeQuizBtn.className = isQuiz
+        ? "px-2.5 py-1 rounded-md text-xs font-medium transition-colors bg-[var(--card)] text-[var(--foreground)] shadow-sm"
+        : "px-2.5 py-1 rounded-md text-xs font-medium transition-colors text-[var(--muted-foreground)] hover:text-[var(--foreground)]";
+
+      quizBanner.classList.toggle("hidden", !isQuiz);
+
+      if (isQuiz) {
+        appState.hideLabelsInQuiz = true;
+        quizToggleLabelsBtn.textContent = "Show labels";
+        pickNextQuizQuestion();
+      } else {
+        appState.hideLabelsInQuiz = false;
+        appState.quizWrongCode = null;
+        syncMapVisuals();
+      }
+    }
+
+    // =========================================================================
+    // 8. Smooth Zoom & Pan Engine (Wheel, Buttons, Drag, Pinch, Zoom-to-State)
+    // =========================================================================
+    let animFrame = null;
+
+    function clampTransform(scale, tx, ty) {
+      const s = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, scale));
+      const minTx = MAP_W - MAP_W * s;
+      const minTy = MAP_H - MAP_H * s;
+      const clampedTx = Math.max(minTx, Math.min(0, tx));
+      const clampedTy = Math.max(minTy, Math.min(0, ty));
+      return { scale: s, tx: clampedTx, ty: clampedTy };
+    }
+
+    function applyTransform(scale, tx, ty) {
+      const c = clampTransform(scale, tx, ty);
+      appState.scale = c.scale;
+      appState.tx = c.tx;
+      appState.ty = c.ty;
+
+      viewportGroup.setAttribute("transform", `translate(${c.tx.toFixed(2)}, ${c.ty.toFixed(2)}) scale(${c.scale.toFixed(4)})`);
+      zoomReadout.textContent = `${Math.round(c.scale * 100)}%`;
+      zoomOutBtn.disabled = c.scale <= MIN_ZOOM + 0.01;
+      zoomInBtn.disabled = c.scale >= MAX_ZOOM - 0.01;
+
+      // Gently stabilize label font size on high zoom so text stays crisp and proportional
+      const invFactor = 1 / Math.pow(c.scale, 0.42);
+      const labelSize = Math.max(6.5, 13 * invFactor).toFixed(2);
+      for (const el of Object.values(stateLabelEls)) {
+        el.setAttribute("font-size", labelSize);
+      }
+    }
+
+    function animateTransformTo(targetScale, targetTx, targetTy, duration = 240) {
+      if (animFrame) cancelAnimationFrame(animFrame);
+      const target = clampTransform(targetScale, targetTx, targetTy);
+      const startScale = appState.scale;
+      const startTx = appState.tx;
+      const startTy = appState.ty;
+      const t0 = performance.now();
+
+      function step(now) {
+        const p = Math.min(1, (now - t0) / duration);
+        const ease = 1 - Math.pow(1 - p, 3);
+        applyTransform(
+          startScale + (target.scale - startScale) * ease,
+          startTx + (target.tx - startTx) * ease,
+          startTy + (target.ty - startTy) * ease
+        );
+        if (p < 1) {
+          animFrame = requestAnimationFrame(step);
+        } else {
+          animFrame = null;
+        }
+      }
+      animFrame = requestAnimationFrame(step);
+    }
+
+    function zoomAroundPoint(newScale, svgX, svgY, smooth = false) {
+      const clampedScale = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, newScale));
+      const ratio = clampedScale / appState.scale;
+      const newTx = svgX - (svgX - appState.tx) * ratio;
+      const newTy = svgY - (svgY - appState.ty) * ratio;
+      if (smooth) {
+        animateTransformTo(clampedScale, newTx, newTy, 180);
+      } else {
+        applyTransform(clampedScale, newTx, newTy);
+      }
+    }
+
+    function zoomToState(code) {
+      const box = STATE_BBOXES[code];
+      if (!box) return;
+      const [x0, y0, x1, y1] = box;
+      const bw = Math.max(55, x1 - x0);
+      const bh = Math.max(45, y1 - y0);
+      const cx = (x0 + x1) / 2;
+      const cy = (y0 + y1) / 2;
+
+      const padScale = Math.min((MAP_W * 0.52) / bw, (MAP_H * 0.52) / bh);
+      const targetScale = Math.max(1.8, Math.min(4.2, padScale));
+      const targetTx = MAP_W / 2 - cx * targetScale;
+      const targetTy = MAP_H / 2 - cy * targetScale;
+      animateTransformTo(targetScale, targetTx, targetTy, 300);
+    }
+
+    function clientToSvgPoint(clientX, clientY) {
+      const rect = svgEl.getBoundingClientRect();
+      return {
+        x: ((clientX - rect.left) / rect.width) * MAP_W,
+        y: ((clientY - rect.top) / rect.height) * MAP_H
+      };
+    }
+
+    // Pointer / drag & touch pinch handlers
+    let isPointerDown = false;
+    let dragMoved = false;
+    let dragStartClientX = 0;
+    let dragStartClientY = 0;
+    let dragStartTx = 0;
+    let dragStartTy = 0;
+    const activePointers = new Map();
+    let pinchStartDist = 0;
+    let pinchStartScale = 1;
+
+    mapViewport.addEventListener("wheel", (e) => {
+      e.preventDefault();
+      if (animFrame) cancelAnimationFrame(animFrame);
+      const pt = clientToSvgPoint(e.clientX, e.clientY);
+      const factor = e.deltaY < 0 ? 1.18 : 1 / 1.18;
+      zoomAroundPoint(appState.scale * factor, pt.x, pt.y, false);
+    }, { passive: false });
+
+    mapViewport.addEventListener("pointerdown", (e) => {
+      if (e.button !== 0 && e.pointerType === "mouse") return;
+      activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+
+      if (activePointers.size === 2) {
+        const pts = [...activePointers.values()];
+        pinchStartDist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
+        pinchStartScale = appState.scale;
+        dragMoved = true;
+        return;
+      }
+
+      isPointerDown = true;
+      dragMoved = false;
+      dragStartClientX = e.clientX;
+      dragStartClientY = e.clientY;
+      dragStartTx = appState.tx;
+      dragStartTy = appState.ty;
+    });
+
+    window.addEventListener("pointermove", (e) => {
+      if (activePointers.has(e.pointerId)) {
+        activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      }
+
+      if (activePointers.size === 2 && pinchStartDist > 0) {
+        const pts = [...activePointers.values()];
+        const dist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
+        const midX = (pts[0].x + pts[1].x) / 2;
+        const midY = (pts[0].y + pts[1].y) / 2;
+        const svgPt = clientToSvgPoint(midX, midY);
+        zoomAroundPoint(pinchStartScale * (dist / pinchStartDist), svgPt.x, svgPt.y, false);
+        return;
+      }
+
+      if (!isPointerDown) return;
+      const dxPx = e.clientX - dragStartClientX;
+      const dyPx = e.clientY - dragStartClientY;
+
+      if (!dragMoved && Math.hypot(dxPx, dyPx) > 5) {
+        dragMoved = true;
+        if (appState.scale > 1.01) {
+          mapViewport.classList.add("is-dragging");
+        }
+      }
+
+      if (dragMoved && appState.scale > 1.01) {
+        const rect = svgEl.getBoundingClientRect();
+        const dxSvg = (dxPx / rect.width) * MAP_W;
+        const dySvg = (dyPx / rect.height) * MAP_H;
+        applyTransform(appState.scale, dragStartTx + dxSvg, dragStartTy + dySvg);
+      }
+    });
+
+    function endPointer(e) {
+      activePointers.delete(e.pointerId);
+      if (activePointers.size < 2) pinchStartDist = 0;
+      if (activePointers.size === 0) {
+        isPointerDown = false;
+        mapViewport.classList.remove("is-dragging");
+        // Reset dragMoved right after click event tick
+        setTimeout(() => { dragMoved = false; }, 0);
+      }
+    }
+
+    window.addEventListener("pointerup", endPointer);
+    window.addEventListener("pointercancel", endPointer);
+
+    zoomInBtn.addEventListener("click", () => {
+      zoomAroundPoint(appState.scale * 1.4, MAP_W / 2, MAP_H / 2, true);
+    });
+    zoomOutBtn.addEventListener("click", () => {
+      zoomAroundPoint(appState.scale / 1.4, MAP_W / 2, MAP_H / 2, true);
+    });
+    zoomResetBtn.addEventListener("click", () => {
+      animateTransformTo(1, 0, 0, 220);
+    });
+
+    // =========================================================================
+    // 9. Region Filter, Search, Navigation & Keyboard Shortcuts
+    // =========================================================================
+    document.querySelectorAll(".region-filter-btn").forEach(btn => {
+      btn.addEventListener("click", () => {
+        const region = btn.getAttribute("data-region-filter");
+        appState.activeRegion = region;
+
+        document.querySelectorAll(".region-filter-btn").forEach(b => {
+          const active = b.getAttribute("data-region-filter") === region;
+          b.classList.toggle("bg-[var(--secondary)]", active);
+          b.classList.toggle("text-[var(--foreground)]", active);
+          b.classList.toggle("border-[var(--border)]", active);
+          b.classList.toggle("text-[var(--muted-foreground)]", !active);
+          b.classList.toggle("border-transparent", !active);
+        });
+
+        if (appState.mode === "quiz") {
+          pickNextQuizQuestion();
+        } else {
+          syncMapVisuals();
+        }
+      });
+    });
+
+    // Quick-pick state buttons on welcome card
+    document.querySelectorAll("[data-quick-state]").forEach(btn => {
+      btn.addEventListener("click", () => {
+        selectState(btn.getAttribute("data-quick-state"));
+      });
+    });
+
+    // Card header controls
+    document.getElementById("card-zoom-btn").addEventListener("click", () => {
+      if (appState.selectedCode) zoomToState(appState.selectedCode);
+    });
+
+    function cycleState(delta) {
+      if (!appState.selectedCode) {
+        selectState(SORTED_ALPHA[0].code);
+        return;
+      }
+      const idx = SORTED_ALPHA.findIndex(s => s.code === appState.selectedCode);
+      const next = SORTED_ALPHA[(idx + delta + SORTED_ALPHA.length) % SORTED_ALPHA.length];
+      selectState(next.code);
+    }
+
+    document.getElementById("card-prev-btn").addEventListener("click", () => cycleState(-1));
+    document.getElementById("card-next-btn").addEventListener("click", () => cycleState(1));
+
+    // Mode & Quiz buttons
+    modeExploreBtn.addEventListener("click", () => setMode("explore"));
+    modeQuizBtn.addEventListener("click", () => setMode("quiz"));
+    quizNextBtn.addEventListener("click", () => pickNextQuizQuestion());
+    quizToggleLabelsBtn.addEventListener("click", () => {
+      appState.hideLabelsInQuiz = !appState.hideLabelsInQuiz;
+      quizToggleLabelsBtn.textContent = appState.hideLabelsInQuiz ? "Show labels" : "Hide labels";
+      syncMapVisuals();
+    });
+
+    // Search input & dropdown
+    function renderSearchDropdown(query) {
+      const q = query.trim().toLowerCase();
+      if (!q) {
+        searchResults.classList.add("hidden");
+        searchResults.innerHTML = "";
+        return;
+      }
+
+      const matches = SORTED_ALPHA.filter(s =>
+        s.code.toLowerCase() === q ||
+        s.name.toLowerCase().includes(q) ||
+        s.capital.toLowerCase().includes(q)
+      ).slice(0, 7);
+
+      if (matches.length === 0) {
+        searchResults.innerHTML = `<div class="px-3 py-2 text-xs text-[var(--muted-foreground)]">No matching states</div>`;
+        searchResults.classList.remove("hidden");
+        return;
+      }
+
+      searchResults.innerHTML = matches.map(s => `
+        <button type="button" data-search-code="${s.code}" class="w-full px-3 py-2 text-left flex items-center justify-between gap-2 text-xs hover:bg-[var(--secondary)] transition-colors border-b last:border-b-0 border-[var(--card-border)]">
+          <span class="font-medium text-[var(--foreground)]"><span class="font-mono text-[var(--primary)] mr-1.5">${s.code}</span>${s.name}</span>
+          <span class="text-[var(--muted-foreground)] truncate">${s.capital}</span>
+        </button>
+      `).join("");
+
+      searchResults.querySelectorAll("[data-search-code]").forEach(btn => {
+        btn.addEventListener("click", () => {
+          const code = btn.getAttribute("data-search-code");
+          if (appState.mode === "quiz") setMode("explore");
+          selectState(code, { zoomTo: true });
+          searchInput.value = "";
+          searchResults.classList.add("hidden");
+        });
+      });
+
+      searchResults.classList.remove("hidden");
+    }
+
+    searchInput.addEventListener("input", (e) => renderSearchDropdown(e.target.value));
+    searchInput.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") {
+        const first = searchResults.querySelector("[data-search-code]");
+        if (first) {
+          e.preventDefault();
+          first.click();
+        }
+      } else if (e.key === "Escape") {
+        searchResults.classList.add("hidden");
+        searchInput.blur();
+      }
+    });
+
+    document.addEventListener("click", (e) => {
+      if (!searchResults.contains(e.target) && e.target !== searchInput) {
+        searchResults.classList.add("hidden");
+      }
+    });
+
+    // Keyboard shortcuts (when not typing in input)
+    window.addEventListener("keydown", (e) => {
+      if (document.activeElement === searchInput) return;
+      if (e.key === "+" || e.key === "=") {
+        e.preventDefault();
+        zoomAroundPoint(appState.scale * 1.35, MAP_W / 2, MAP_H / 2, true);
+      } else if (e.key === "-") {
+        e.preventDefault();
+        zoomAroundPoint(appState.scale / 1.35, MAP_W / 2, MAP_H / 2, true);
+      } else if (e.key === "0") {
+        e.preventDefault();
+        animateTransformTo(1, 0, 0, 220);
+      } else if (appState.mode === "explore" && e.key === "ArrowLeft") {
+        cycleState(-1);
+      } else if (appState.mode === "explore" && e.key === "ArrowRight") {
+        cycleState(1);
+      }
+    });
+
+    // Initialize
+    buildMap();
+    applyTransform(1, 0, 0);
+    syncMapVisuals();
+  </script>
+</body>
+</html>
